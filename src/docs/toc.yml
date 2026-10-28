@@ -59,3 +59,5 @@
     href: traces/TRACE-INSTRUCTION-VERIFY-STACK.md
   - name: TRACE-OPCOM-0BANG-CSPATH
     href: traces/TRACE-OPCOM-0BANG-CSPATH.md
+  - name: README
+    href: traces/vectors/README.md

@@ -12,6 +12,12 @@ All notable changes to NDMicroCpu are recorded here. The format follows
   code instead of the ND-110 with RASK, so another emulator can be compared against both.
 - `ndmicrodebug --cover <file>`: micro code coverage of the stepped instructions, one control
   store address per line, rewritten after every `Step`. `CPU.MicroCoverage` is the hook.
+- `docs/traces/vectors/*.vec`: 609 test vectors for the 29 ND-110/ND-120 group instructions
+  (SETPT..CLEPU, WGLOB..REPT, LBIT..RDUSP, LASB..SZCB), written by the micro code and checked
+  equal on RASK and DELILAH-L. Two tests keep them honest: the files still match the micro code,
+  and together they execute every micro word of the group but the three interrupt exits.
+  RetroCore and nd100x replay the copies they hold; the first replay found three RetroCore
+  defects (CLEPU bank, CLPT save-mode clear, SETPT read order and final X).
 - `docs/ND110-GROUP-RASK-VS-DELILAH.md`: the ND-110 instruction group (WGLOB..SZCB, CLEPU) and
   every micro routine it calls compared word by word between RASK and DELILAH-L.
 
