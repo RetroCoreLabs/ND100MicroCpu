@@ -96,6 +96,9 @@ namespace NDMicroCpu.Debugger
                 steps++;
             }
 
+            // Coverage (when --cover is on): every micro word the steps executed is now in the file.
+            _machine.DumpCoverage();
+
             // Snapshot the trace and disarm before touching anything else.
             List<MemAccess>? memAccesses = null;
             if (request.TraceMemory)

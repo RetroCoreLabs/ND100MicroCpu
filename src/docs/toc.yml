@@ -8,6 +8,8 @@
   href: microcode-details.md
 - name: ND-110 Microcode Boot Process
   href: ND110-Boot-Process.md
+- name: The ND-110 instruction group: RASK versus DELILAH-L
+  href: ND110-GROUP-RASK-VS-DELILAH.md
 - name: ND-110 OPCOM (MOPC) Commands Reference
   href: opcom-commands.md
 - name: INSTRUCTION-B "SEGMENT" Command — Annotated Disassembly

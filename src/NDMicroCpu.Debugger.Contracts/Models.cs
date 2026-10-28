@@ -367,7 +367,12 @@ namespace NDMicroCpu.Debugger.Contracts
     /// The gRPC service another emulator uses to drive this micro code CPU and compare itself
     /// against it: load registers, step, and read, write or clear memory.
     /// </summary>
-    [ServiceContract]
+    // The service name is part of the wire format, so it is pinned here instead of being derived
+    // from the C# namespace. Without the Name, protobuf-net.Grpc names the service after the
+    // interface's full type name, and the move from the ND-110 emulator repository renamed the
+    // namespace: every call from a client built against the old name then failed with
+    // "Service is unimplemented" (RetroCore, 2026-10-28). The mirror in RetroCore pins the same name.
+    [ServiceContract(Name = "NDMicroCpu.Debugger.IDebuggerService")]
     public interface IDebuggerService
     {
         /// <summary>

@@ -57,6 +57,14 @@ namespace NDMicroCpu.Core
         /// </summary>
         public MicroCode microCode { get; private set; }
 
+        /// <summary>
+        /// Micro code coverage. When set (one flag per control store address, 64K entries), every
+        /// micro word that executes marks its address true, so a test run can be held against the
+        /// listing and the micro words it never reached listed by name. Null, the default, records
+        /// nothing and costs one null check per micro cycle.
+        /// </summary>
+        public bool[]? MicroCoverage { get; set; }
+
 
         /// <summary>
         /// Dynamic memory
@@ -686,6 +694,7 @@ namespace NDMicroCpu.Core
                 if (LoadMicroCode())
                 {
                     lastAddress = hw.mic.map;
+                    if (MicroCoverage != null) MicroCoverage[lastAddress] = true;
 
                     Logger.Log($"LOAD microcode. Address mic={Numeric.Num2Str(lastAddress)} mac={Numeric.Num2Str(hw.mac.fetch_address)} ", Logger.LogLevel.Opcodes);
 

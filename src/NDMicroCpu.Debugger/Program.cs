@@ -8,18 +8,42 @@
 using System.IO.Ports;
 using NDMicroCpu.Debugger;
 using ProtoBuf.Grpc.Server;
+using static NDMicroCpu.Core.Enums;
 
 // ndmicrodebug - a gRPC server in front of the micro code CPU, so another emulator can
 // step this one instruction by instruction and compare registers and memory (the
 // contract is NDMicroCpu.Debugger.Contracts.IDebuggerService; code-first gRPC, see
 // https://learn.microsoft.com/en-us/aspnet/core/grpc/code-first).
 
-Machine machine = new Machine();
+// --nd110 (default) runs the RASK micro code, --nd120 runs DELILAH-L. --cover <file> records
+// every micro word executed by the stepped instructions into <file>. Everything else on the
+// command line goes to ASP.NET as before. Our flags are taken out first so the configuration
+// parser never sees a key with no value.
+CPUType cpuType = CPUType.ND110;
+string? coverageFile = null;
+List<string> hostArgs = new List<string>(args.Length);
+for (int i = 0; i < args.Length; i++)
+{
+    if (string.Equals(args[i], "--nd120", StringComparison.OrdinalIgnoreCase)) cpuType = CPUType.ND120;
+    else if (string.Equals(args[i], "--nd110", StringComparison.OrdinalIgnoreCase)) cpuType = CPUType.ND110;
+    else if (string.Equals(args[i], "--cover", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) coverageFile = args[++i];
+    else hostArgs.Add(args[i]);
+}
+args = hostArgs.ToArray();
+
+Machine machine = new Machine(cpuType);
 machine.cpu.DisableInternalRTC();
 
-Console.Write("Booting ND-110 micro code startup...");
+Console.Write($"Booting {(cpuType == CPUType.ND120 ? "ND-120 DELILAH-L" : "ND-110 RASK")} micro code startup...");
 machine.Initialize();
 Console.WriteLine("..done");
+
+// Switched on after the boot, so the self-test's micro words do not count as covered.
+if (coverageFile is not null)
+{
+    machine.CoverageFile = coverageFile;
+    Console.WriteLine($"Micro code coverage goes to {coverageFile}");
+}
 
 const int port = 9000;
 

@@ -9,6 +9,7 @@ using System.Diagnostics;
 using NDMicroCpu.Core;
 using NDMicroCpu.Core.Common;
 using NDMicroCpu.Core.Support;
+using static NDMicroCpu.Core.Enums;
 
 
 
@@ -23,7 +24,59 @@ namespace NDMicroCpu.Debugger
         /// <summary>
         /// The CPU the server steps and inspects.
         /// </summary>
-        public CPU cpu = new CPU();
+        public CPU cpu;
+
+        /// <summary>
+        /// Which CPU this server runs: ND-110 with the RASK micro code or ND-120 with DELILAH-L.
+        /// </summary>
+        public CPUType CpuType { get; }
+
+        /// <summary>
+        /// Creates the machine around one CPU of the given type. The CPU loads its own control
+        /// store image in its constructor (RASK for ND-110, DELILAH-L for ND-120).
+        /// </summary>
+        /// <param name="cpuType">
+        /// ND-110 (the default, what the RetroCore comparison tests were written against) or ND-120.
+        /// </param>
+        public Machine(CPUType cpuType = CPUType.ND110)
+        {
+            CpuType = cpuType;
+            cpu = new CPU(null, cpuType);
+        }
+
+        /// <summary>
+        /// Where the micro code coverage is written after every Step, one octal control store
+        /// address per line. Null (the default) switches coverage recording off. Set from the
+        /// command line with <c>--cover &lt;file&gt;</c>; the file is rewritten in full each time,
+        /// so it always holds every micro word executed since the server started.
+        /// </summary>
+        public string? CoverageFile
+        {
+            get => _coverageFile;
+            set
+            {
+                _coverageFile = value;
+                cpu.MicroCoverage = value is null ? null : new bool[64 * 1024];
+            }
+        }
+
+        string? _coverageFile;
+
+        /// <summary>
+        /// Writes the coverage file when coverage is on; does nothing otherwise.
+        /// </summary>
+        public void DumpCoverage()
+        {
+            bool[]? hits = cpu.MicroCoverage;
+            if (_coverageFile is null || hits is null) return;
+
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            for (int a = 0; a < hits.Length; a++)
+            {
+                if (hits[a]) sb.Append(Convert.ToString(a, 8).PadLeft(6, '0')).Append('\n');
+            }
+            File.WriteAllText(_coverageFile, sb.ToString());
+        }
 
         /// <summary>
         /// Boots the CPU: master clear, self-test, then loads and starts INSTRUCTION-B over the bus.
@@ -42,7 +95,7 @@ namespace NDMicroCpu.Debugger
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
 
 
-            Console.WriteLine("Initializing ND-110 for remote-debugging...");
+            Console.WriteLine($"Initializing {(CpuType == CPUType.ND120 ? "ND-120 (DELILAH-L)" : "ND-110 (RASK)")} for remote-debugging...");
 
             // CPU already loaded its own microcode in its constructor; re-verify here.
             if (cpu.LoadCS())
@@ -87,9 +140,10 @@ namespace NDMicroCpu.Debugger
 
 
 
-            // Initialize CPU
+            // Initialize CPU. The ND-120 self-test runs far longer than the ND-110 one (the
+            // master-clear wait is the big part), so it gets the same budget TheMachine gives it.
 
-            int i = 100000;
+            int i = CpuType == CPUType.ND110 ? 100000 : 7000000;
 
             while (cpu.hw.mac.FETCH == false)
             {
@@ -102,7 +156,11 @@ namespace NDMicroCpu.Debugger
             }
 
             //cpu.hw.cpu_regs.STOP = false;
-            cpu.hw.uart.OnTextOutput += Uart_OnTextOutput;
+            // The console UART is a different chip on each board: Uart on the ND-110, 2661 on the ND-120.
+            if (CpuType == CPUType.ND110)
+                cpu.hw.uart.OnTextOutput += Uart_OnTextOutput;
+            else
+                cpu.hw.uart2661.OnTextOutput += Uart_OnTextOutput;
 
         }
 
