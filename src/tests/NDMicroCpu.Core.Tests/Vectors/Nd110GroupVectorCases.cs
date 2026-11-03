@@ -391,6 +391,15 @@ namespace NDMicroCpu.Core.Tests.Vectors
             for (uint k = 0x20; k <= 0x27; k++) c.Seed(k, (ushort)(k == 0x23 ? 0xFFFF : 0));
             for (int i = 48; i < 64; i++) c.Seed((uint)(0xF800 + 2 * i), (ushort)(0x4000 + i));
 
+            // The segment's logical address (STBNK[A+2]) is not 0: SINTRAN L segment 90 has
+            // LOGAD 000100. The micro code reads that word at 004531 and masks it with 1700 at
+            // 004533; this case shows whether the page-table walk starts at 0174000 or at the
+            // segment's own first page. Both candidate entries hold a value so either write shows.
+            c = s.Add("bit_0_logad_100");
+            c.Before.A = 0x10; c.Before.X = 0x20;
+            c.Seed(0x12, 0x40).Seed(0x20, 1).Seed(0xF800, 0x1111).Seed(0xF880, 0x2222);
+            for (uint k = 0x21; k <= 0x27; k++) c.Seed(k, 0);
+
             c = s.Add("bit_0_bitmap_bank1_pt_bank2");
             c.Stbnk = 1;
             c.Before.A = 0x10; c.Before.X = 0x20; c.Before.T = 2;
