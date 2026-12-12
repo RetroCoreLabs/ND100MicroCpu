@@ -119,7 +119,13 @@ rules the build enforces and what the test suite does.
 - **Peripherals.** The bus carries the floppy in binary-load mode, the paper tape reader and a
   floppy DMA controller; there is no disk, no network and no second terminal.
 - **The ND-110 debugger page of the web emulator** lost its assemble-and-run panel in the move;
-  the macro assembler it used was a prebuilt binary whose source is not in this repository.
+  the macro assembler it used was a prebuilt binary whose source is not in this repository, and
+  nobody knew whether it had ever worked, so it was dropped (2026-10-18). The page keeps registers,
+  memory and stepping. The ANTLR-based ND-100 assembler in the older RetroCore tree may be looked
+  at for this later; nothing is planned.
+- **The web emulator has no public site.** The old repository deployed it as an Azure Static Web
+  App; that was not carried over, and no workflow here publishes it (`docs.yml` publishes only the
+  API site). Run it locally with `dotnet run --project NDMicroCpu.Web`.
 
 ## About the ND-110 and ND-120
 
@@ -139,7 +145,7 @@ emulate the machines.
 | `NDMicroCpu-linux-x64.tar.gz` | Linux 64-bit | same workflow, Linux runner |
 | `NDMicroCpu-osx-x64.tar.gz`, `NDMicroCpu-osx-arm64.tar.gz` | macOS Intel and Apple silicon | same workflow, macOS runners |
 
-The web emulator is not in a release; it is a site.
+The web emulator is not in a release, and it is not published as a site either (see Current limitations).
 
 ### Cutting a release
 
