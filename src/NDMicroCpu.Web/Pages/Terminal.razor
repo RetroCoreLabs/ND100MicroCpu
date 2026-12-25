@@ -1,7 +1,7 @@
 @page "/Terminal"
 @inject IJSRuntime JSRuntime
 @inject IAppService appService
-@implements IDisposable
+@implements IAsyncDisposable
 
 
 @if (!appService.IsInitialized)
@@ -195,16 +195,32 @@
         if (firstRender)
         {
             objectReference = DotNetObjectReference.Create(this);
-            await JSRuntime.InvokeVoidAsync("addKeyListener", objectReference);
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("addKeyListener", objectReference);
+            }
+            catch (JSException e)
+            {
+                Console.Error.WriteLine("The terminal gets no keys, the key listener did not start: " + e.Message);
+            }
         }
 
     }
-    public void Dispose()
-    {
-        JSRuntime.InvokeVoidAsync("removeKeyListener", objectReference);
-        objectReference?.Dispose();
 
+    public async ValueTask DisposeAsync()
+    {
         appService.OnMachineBatch -= OnMachineBatch;
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("removeKeyListener", objectReference);
+        }
+        catch (JSException e)
+        {
+            Console.Error.WriteLine("The terminal's key listener was not removed: " + e.Message);
+        }
+
+        // Only after the browser has let go of it.
+        objectReference?.Dispose();
     }
 
 

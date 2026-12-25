@@ -159,7 +159,8 @@ else
 
                 @for (int logIdx = 0; logIdx < appService.cpuLog.Count; logIdx++)
                 {
-                    <MudText>@appService.cpuLog[logIdx]</MudText>
+                    string logLine = appService.cpuLog[logIdx];
+                    <MudText>@logLine</MudText>
                 }
             </MudExpansionPanel>
         </MudExpansionPanels>
@@ -231,7 +232,9 @@ else
                             List<string> breakpointLines = appService.BreakPoints.ListBreakpoints();
                             for (int bpIdx = 0; bpIdx < breakpointLines.Count; bpIdx++)
                             {
-                                <MudText>@breakpointLines[bpIdx]</MudText>
+                                // MudText draws later, when bpIdx has already moved on: hand it the line itself.
+                                string breakpointLine = breakpointLines[bpIdx];
+                                <MudText>@breakpointLine</MudText>
                             }
                         }
                     </MudCardContent>
@@ -266,8 +269,7 @@ else
         await appService.InitializeAsync();
         // Refresh when the CPU is switched so the debugger shows the new machine's microcode.
         appService.OnCpuChanged += Refresh;
-        // Trigger re-render to show the debugger UI once initialization is complete
-        StateHasChanged();
+        // Blazor redraws when this method ends, which shows the debugger UI once initialization is complete.
     }
 
     void Refresh() => InvokeAsync(StateHasChanged);
@@ -456,7 +458,7 @@ else
         appService.cpuLog.Clear();
     }
 
-    async void onBreakpoint()
+    async Task onBreakpoint()
     {
         if (_mcEdit == null) return;
 
@@ -488,14 +490,12 @@ else
                     appService.BreakPoints.AddBreakpoint((ushort)appService.memAddress, BreakpointType.Execution, "", _mcEdit.bpdecorationIds);
                 }
             }
-            StateHasChanged();
         }
     }
 
     void onClearBreakpoints()
     {
         appService.BreakPoints.ClearBreakpoints();
-        StateHasChanged();
     }
 
 
@@ -514,7 +514,6 @@ else
         appService.Cpu.Fetch((ushort)appService.memAddress);
         appService.memAddress = appService.Cpu.hw.mic.map;
         LoadAndDecode(appService.memAddress);
-        StateHasChanged();
     }
 
     void onLoadFromRam()
@@ -537,8 +536,6 @@ else
 
             appService.memAddress = appService.Cpu.hw.mic.map;
             LoadAndDecode((ushort)appService.memAddress);
-            StateHasChanged();
-
         }
         else
         {

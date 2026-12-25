@@ -36,7 +36,17 @@
         // Make sure the default CPU is loaded first (idempotent), then honour any saved choice.
         await appService.InitializeAsync();
 
-        string saved = await JS.InvokeAsync<string>("localStorage.getItem", StorageKey);
+        string? saved = null;
+        try
+        {
+            saved = await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey);
+        }
+        catch (JSException e)
+        {
+            // A browser can refuse local storage; the CPU then stays at the one already loaded.
+            Console.Error.WriteLine("The saved CPU choice could not be read: " + e.Message);
+        }
+
         if (saved == "ND110" || saved == "ND120")
         {
             _cpu = saved;
@@ -59,12 +69,20 @@
     {
         if (value != "ND110" && value != "ND120") return;
         _cpu = value;
-        _busy = true; StateHasChanged();
+        // Blazor redraws an event handler at its first await and again at its end.
+        _busy = true;
 
         var target = value == "ND120" ? NDMicroCpu.Core.Enums.CPUType.ND120 : NDMicroCpu.Core.Enums.CPUType.ND110;
         await appService.LoadCpuAsync(target);
-        await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, value);
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, value);
+        }
+        catch (JSException e)
+        {
+            Console.Error.WriteLine("The CPU choice could not be saved: " + e.Message);
+        }
 
-        _busy = false; StateHasChanged();
+        _busy = false;
     }
 }

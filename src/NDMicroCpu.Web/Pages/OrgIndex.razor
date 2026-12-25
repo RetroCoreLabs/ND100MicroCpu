@@ -133,11 +133,12 @@
 
 
 @code {
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override void OnAfterRender(bool firstRender)
     {
         if (firstRender)
         {
-            await JsRuntime.InvokeAsync<object>("console.log", $"Compile time {CompilationDate.Date.ToString()}");
+            // In the browser the console is the browser's own console.
+            Console.WriteLine($"Compile time {CompilationDate.Date.ToString()}");
 
         }
     }
