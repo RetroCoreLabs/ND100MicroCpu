@@ -2797,7 +2797,12 @@ namespace ND100MicroCpu.Core
                             hw.alu.RLI = hw.alu.QRI; // Bit 0 of Q into Bit 15 of RAM (32-bit rotate)
                             break;
                         case ShiftMode.ZIN:
-                            hw.alu.RLI = 0;
+                            // Not a constant zero: gates 20 and 31 of CGA_CPU_ALU_CONTR.v let the carry
+                            // of the adder in here, for a double right shift only. A logic function gives
+                            // no carry, so a plain shift still gets its zero. The multiply loops need it:
+                            // a partial sum that overflows 16 bits keeps its top bit (ND-110 003332,
+                            // ND-100 000705).
+                            hw.alu.RLI = hw.alu.CARRY_OUT ? 1 : 0;
                             break;
                         case ShiftMode.LIN:
                             hw.alu.RLI = hw.alu.STS_M ? 1 : 0;
