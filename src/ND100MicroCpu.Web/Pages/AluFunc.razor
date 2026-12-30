@@ -1,0 +1,5 @@
+@page "/AluFunc"
+@inject IAppService appService
+<h1>ALU</h1>
+
+<ND100MicroCpu.Web.Components.AluInternalRegistersView BufAlu="appService.Cpu.hw.alu"></ND100MicroCpu.Web.Components.AluInternalRegistersView>   

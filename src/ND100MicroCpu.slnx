@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="ND100MicroCpu.Core/ND100MicroCpu.Core.csproj" />
+    <Project Path="ND100MicroCpu.Machine/ND100MicroCpu.Machine.csproj" />
+    <Project Path="ND100MicroCpu.Cli/ND100MicroCpu.Cli.csproj" />
+    <Project Path="ND100MicroCpu.Web/ND100MicroCpu.Web.csproj" />
+    <Project Path="ND100MicroCpu.Debugger.Contracts/ND100MicroCpu.Debugger.Contracts.csproj" />
+    <Project Path="ND100MicroCpu.Debugger/ND100MicroCpu.Debugger.csproj" />
+    <Project Path="ND100MicroCpu.Debugger.Client/ND100MicroCpu.Debugger.Client.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ND100MicroCpu.Core.Tests/ND100MicroCpu.Core.Tests.csproj" />
+    <Project Path="tests/ND100MicroCpu.Cli.Tests/ND100MicroCpu.Cli.Tests.csproj" />
+  </Folder>
+</Solution>

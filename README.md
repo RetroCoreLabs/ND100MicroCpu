@@ -1,31 +1,34 @@
 <p align="center">
-  <img src="src/assets/NDMicroCpu-512.png" width="160" alt="NDMicroCpu logo: a green micro sign on a dark chip with a green ring.">
+  <img src="src/assets/ND100MicroCpu-512.png" width="160" alt="ND100MicroCpu logo: a green micro sign on a dark chip with a green ring.">
 </p>
 
-# NDMicroCpu
+# ND100MicroCpu
 
-[![build](https://github.com/RetroCoreLabs/NDMicroCpu/actions/workflows/build.yml/badge.svg)](https://github.com/RetroCoreLabs/NDMicroCpu/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/RetroCoreLabs/NDMicroCpu)](https://github.com/RetroCoreLabs/NDMicroCpu/releases)
-[![licence](https://img.shields.io/github/license/RetroCoreLabs/NDMicroCpu)](LICENSE)
-[![downloads](https://img.shields.io/github/downloads/RetroCoreLabs/NDMicroCpu/total)](https://github.com/RetroCoreLabs/NDMicroCpu/releases)
+[![build](https://github.com/RetroCoreLabs/ND100MicroCpu/actions/workflows/build.yml/badge.svg)](https://github.com/RetroCoreLabs/ND100MicroCpu/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/RetroCoreLabs/ND100MicroCpu)](https://github.com/RetroCoreLabs/ND100MicroCpu/releases)
+[![licence](https://img.shields.io/github/license/RetroCoreLabs/ND100MicroCpu)](LICENSE)
+[![downloads](https://img.shields.io/github/downloads/RetroCoreLabs/ND100MicroCpu/total)](https://github.com/RetroCoreLabs/ND100MicroCpu/releases)
 
-**NDMicroCpu is an emulator of the Norsk Data ND-110 and ND-120 CPUs that runs their real micro code, one 64-bit micro word at a time, for anyone who wants to know what the hardware actually did.**
+**ND100MicroCpu is an emulator of the Norsk Data ND-110 and ND-120 CPUs that runs their real micro code, one 64-bit micro word at a time, for anyone who wants to know what the hardware actually did.**
 
-**[API documentation](https://retrocorelabs.github.io/NDMicroCpu/)** - generated from the XML docs by `.github/workflows/docs.yml`.
+The name is that of the family: the ND-110 and the ND-120 are the later CPUs of the ND-100 line. The
+micro code of the original ND-100 does not run here, see [Current limitations](#current-limitations).
+
+**[API documentation](https://retrocorelabs.github.io/ND100MicroCpu/)** - generated from the XML docs by `.github/workflows/docs.yml`.
 
 [Applications](#the-applications) · [Quick start](#quick-start) · [Building](#building-from-source) · [About the ND-110 and ND-120](#about-the-nd-110-and-nd-120)
 
-**Latest builds:** https://github.com/RetroCoreLabs/NDMicroCpu/releases/latest
+**Latest builds:** https://github.com/RetroCoreLabs/ND100MicroCpu/releases/latest
 
 ## The applications
 
 | Application | What it is for | README |
 |---|---|---|
-| **NDMicroCpu** | The console machine: boots the CPU through its self-test, loads Norsk Data's INSTRUCTION-B test program over the bus and gives you its console | [README](src/NDMicroCpu.Machine/README.md) |
-| **ndmicrocli** | A command line on the running CPU: single-step micro code, run one macro instruction with preset registers, render control store words as pseudo code | [README](src/NDMicroCpu.Cli/README.md) |
-| **NDMicroCpu.Web** | The same CPU in the browser, with live views of the register file, the ALU, the interrupt chips, the memory and a micro code debugger | [README](src/NDMicroCpu.Web/README.md) |
-| **ndmicrodebug** | A gRPC server so another emulator can step this CPU and compare registers and memory against it | [README](src/NDMicroCpu.Debugger/README.md) |
-| **ndmicrodebug-client** | The smallest client of that server, as an example | [README](src/NDMicroCpu.Debugger.Client/README.md) |
+| **ND100MicroCpu** | The console machine: boots the CPU through its self-test, loads Norsk Data's INSTRUCTION-B test program over the bus and gives you its console | [README](src/ND100MicroCpu.Machine/README.md) |
+| **ndmicrocli** | A command line on the running CPU: single-step micro code, run one macro instruction with preset registers, render control store words as pseudo code | [README](src/ND100MicroCpu.Cli/README.md) |
+| **ND100MicroCpu.Web** | The same CPU in the browser, with live views of the register file, the ALU, the interrupt chips, the memory and a micro code debugger | [README](src/ND100MicroCpu.Web/README.md) |
+| **ndmicrodebug** | A gRPC server so another emulator can step this CPU and compare registers and memory against it | [README](src/ND100MicroCpu.Debugger/README.md) |
+| **ndmicrodebug-client** | The smallest client of that server, as an example | [README](src/ND100MicroCpu.Debugger.Client/README.md) |
 
 ## Why it exists
 
@@ -79,7 +82,7 @@ No tagged release yet; `VersionPrefix` is 0.1.0.
 ```powershell
 # from the repository root
 .\src\build.ps1
-.\src\publish\win-x64\NDMicroCpu.exe
+.\src\publish\win-x64\ND100MicroCpu.exe
 ```
 
 The console machine boots to INSTRUCTION-B's `>` prompt; type `HELP`. For the micro code command
@@ -92,7 +95,7 @@ line, `.\src\publish\win-x64\ndmicrocli.exe` and then `boot`, `runi 170405 P=200
 cd src
 dotnet build -nodeReuse:false
 dotnet test -nodeReuse:false
-dotnet run --project NDMicroCpu.Web
+dotnet run --project ND100MicroCpu.Web
 ```
 
 Everything the build needs is on nuget.org. [CONTRIBUTING.md](.github/CONTRIBUTING.md) has the
@@ -102,18 +105,21 @@ rules the build enforces and what the test suite does.
 
 | Folder | What is in it |
 |---|---|
-| `src/NDMicroCpu.Core/` | The CPU and its hardware blocks, memory, control store, loaders; `microcode/` holds the control store images, symbols and listings from the NDMicroAsm assembler |
-| `src/NDMicroCpu.Machine/` | The console machine, `NDMicroCpu.exe`, and the BPUN test programs |
-| `src/NDMicroCpu.Cli/` | `ndmicrocli` |
-| `src/NDMicroCpu.Web/` | The Blazor WebAssembly emulator |
-| `src/NDMicroCpu.Debugger/`, `.Debugger.Contracts/`, `.Debugger.Client/` | The gRPC server, its contract and the sample client |
-| `src/tests/` | The NUnit suites: `NDMicroCpu.Core.Tests` (CPU, PIC, MMU, boot, INSTRUCTION-B areas, trace generators) and `NDMicroCpu.Cli.Tests` |
+| `src/ND100MicroCpu.Core/` | The CPU and its hardware blocks, memory, control store, loaders; `microcode/` holds the control store images, symbols and listings from the NDMicroAsm assembler |
+| `src/ND100MicroCpu.Machine/` | The console machine, `ND100MicroCpu.exe`, and the BPUN test programs |
+| `src/ND100MicroCpu.Cli/` | `ndmicrocli` |
+| `src/ND100MicroCpu.Web/` | The Blazor WebAssembly emulator |
+| `src/ND100MicroCpu.Debugger/`, `.Debugger.Contracts/`, `.Debugger.Client/` | The gRPC server, its contract and the sample client |
+| `src/tests/` | The NUnit suites: `ND100MicroCpu.Core.Tests` (CPU, PIC, MMU, boot, INSTRUCTION-B areas, trace generators) and `ND100MicroCpu.Cli.Tests` |
 | `src/docs/` | The technical references, the two microprogrammer's manuals, and the INSTRUCTION-B reference traces |
 | `src/docfx/` | The API site |
 | `src/eng/` | `sync-web-assets.ps1` and the documentation checker |
 
 ## Current limitations
 
+- **No original ND-100.** Its control store image does not start on this emulator. Its micro words
+  hold a shorter jump address, and it finds the micro code of a macro instruction through a separate
+  mapping PROM where the ND-110 and ND-120 add a fixed number to the operation code.
 - **Speed.** Every macro instruction costs tens of micro cycles, each fully modelled; the emulator
   is for understanding and checking, not for running SINTRAN at speed.
 - **Peripherals.** The bus carries the floppy in binary-load mode, the paper tape reader and a
@@ -125,7 +131,7 @@ rules the build enforces and what the test suite does.
   at for this later; nothing is planned.
 - **The web emulator has no public site.** The old repository deployed it as an Azure Static Web
   App; that was not carried over, and no workflow here publishes it (`docs.yml` publishes only the
-  API site). Run it locally with `dotnet run --project NDMicroCpu.Web`.
+  API site). Run it locally with `dotnet run --project ND100MicroCpu.Web`.
 
 ## About the ND-110 and ND-120
 
@@ -141,9 +147,9 @@ emulate the machines.
 
 | Artifact | Target | How it is built |
 |---|---|---|
-| `NDMicroCpu-win-x64.zip` | Windows 64-bit; holds NDMicroCpu.exe, ndmicrocli.exe, ndmicrodebug.exe, ndmicrodebug-client.exe | `.github/workflows/release.yml`, `dotnet publish` single-file self-contained |
-| `NDMicroCpu-linux-x64.tar.gz` | Linux 64-bit | same workflow, Linux runner |
-| `NDMicroCpu-osx-x64.tar.gz`, `NDMicroCpu-osx-arm64.tar.gz` | macOS Intel and Apple silicon | same workflow, macOS runners |
+| `ND100MicroCpu-win-x64.zip` | Windows 64-bit; holds ND100MicroCpu.exe, ndmicrocli.exe, ndmicrodebug.exe, ndmicrodebug-client.exe | `.github/workflows/release.yml`, `dotnet publish` single-file self-contained |
+| `ND100MicroCpu-linux-x64.tar.gz` | Linux 64-bit | same workflow, Linux runner |
+| `ND100MicroCpu-osx-x64.tar.gz`, `ND100MicroCpu-osx-arm64.tar.gz` | macOS Intel and Apple silicon | same workflow, macOS runners |
 
 The web emulator is not in a release, and it is not published as a site either (see Current limitations).
 

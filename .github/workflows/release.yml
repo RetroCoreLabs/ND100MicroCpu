@@ -1,5 +1,5 @@
 # Turn a v* tag into a GitHub release carrying the self-contained command-line programs for each
-# platform: NDMicroCpu (the console machine), ndmicrocli, ndmicrodebug and ndmicrodebug-client.
+# platform: ND100MicroCpu (the console machine), ndmicrocli, ndmicrodebug and ndmicrodebug-client.
 # The web emulator is not part of a release; it is a site, published separately.
 #
 #   test     The same test run build.yml does, repeated here so a tag can never publish a build
@@ -43,20 +43,20 @@ jobs:
           - os: windows-latest
             rid: win-x64
             suffix: .exe
-            asset: NDMicroCpu-win-x64.zip
+            asset: ND100MicroCpu-win-x64.zip
           - os: ubuntu-latest
             rid: linux-x64
             suffix: ''
-            asset: NDMicroCpu-linux-x64.tar.gz
+            asset: ND100MicroCpu-linux-x64.tar.gz
           # macos-13 was retired; macos-15-intel is the Intel image that is still live.
           - os: macos-15-intel
             rid: osx-x64
             suffix: ''
-            asset: NDMicroCpu-osx-x64.tar.gz
+            asset: ND100MicroCpu-osx-x64.tar.gz
           - os: macos-latest
             rid: osx-arm64
             suffix: ''
-            asset: NDMicroCpu-osx-arm64.tar.gz
+            asset: ND100MicroCpu-osx-arm64.tar.gz
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +67,7 @@ jobs:
         shell: pwsh
         run: |
           $version = '${{ github.ref_name }}'.TrimStart('v')
-          foreach ($proj in 'NDMicroCpu.Machine', 'NDMicroCpu.Cli', 'NDMicroCpu.Debugger', 'NDMicroCpu.Debugger.Client') {
+          foreach ($proj in 'ND100MicroCpu.Machine', 'ND100MicroCpu.Cli', 'ND100MicroCpu.Debugger', 'ND100MicroCpu.Debugger.Client') {
             dotnet publish "src/$proj/$proj.csproj" -c Release -r ${{ matrix.rid }} --self-contained true `
               -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
               -p:SatelliteResourceLanguages=en -p:DebugType=none -p:GenerateDocumentationFile=false `

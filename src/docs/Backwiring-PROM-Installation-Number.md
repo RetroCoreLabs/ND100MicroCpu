@@ -1,6 +1,6 @@
 # The back-wiring PROM / installation number (VERSN, IDBS,INR = 35 octal)
 
-**Repo:** this repository, NDMicroCpu (the ND-110/ND-120 *microcode interpreter* — the
+**Repo:** this repository, ND100MicroCpu (the ND-110/ND-120 *microcode interpreter* — the
 "oracle" that RetroCore's ND-100/ND-110 test suite validates against).
 
 **Scope:** what the back-wiring PROM is, how the `VERSN` instruction reads it out of the
@@ -111,7 +111,7 @@ backplane schematic (none was found)"*). Companion doc:
 
 `COMM,LDPIL` is documented in this repo as *not* taking effect immediately:
 
-> `src\NDMicroCpu.Core\Enums.cs:22-26`
+> `src\ND100MicroCpu.Core\Enums.cs:22-26`
 > *"Latch the upper byte of the STS register from the upper byte of IDB. The new PIL will not be
 > available as the A-operand until the next microinstruction has been completed."*
 
@@ -171,10 +171,10 @@ lacks the signature is functionally identical to "no PROM fitted".
 
 ### 6.1 IDB source 35 *is* decoded, but it is a stub
 
-The enum entry exists: `src\NDMicroCpu.Core\Enums.cs:609-614`
+The enum entry exists: `src\ND100MicroCpu.Core\Enums.cs:609-614`
 (`/// 35 oct ... Read installation number` -> `RINR`).
 
-The dispatch in `LatchDataToIDB` handles it — `src\NDMicroCpu.Core\Cpu.cs:3468-3470`:
+The dispatch in `LatchDataToIDB` handles it — `src\ND100MicroCpu.Core\Cpu.cs:3468-3470`:
 
 ```csharp
 case IDBSource.RINR: // Read installation number

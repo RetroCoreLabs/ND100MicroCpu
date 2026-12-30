@@ -12,8 +12,8 @@ publish/
 ## DocFX output
 src/docfx/_site/
 ## Files the [Explicit] tests write beside their sources
-src/tests/NDMicroCpu.Core.Tests/Boot/paging-b-capture.txt
-src/tests/NDMicroCpu.Core.Tests/Perf/*-result.txt
+src/tests/ND100MicroCpu.Core.Tests/Boot/paging-b-capture.txt
+src/tests/ND100MicroCpu.Core.Tests/Perf/*-result.txt
 
 # Scaffold written by repo-standards\tools\apply-standards.ps1. Copy from it, then delete it.
 README.template.md

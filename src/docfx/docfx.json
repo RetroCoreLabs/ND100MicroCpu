@@ -4,7 +4,7 @@
     {
       "src": [
         {
-          "files": [ "NDMicroCpu.Core/NDMicroCpu.Core.csproj", "NDMicroCpu.Cli/NDMicroCpu.Cli.csproj", "NDMicroCpu.Debugger.Contracts/NDMicroCpu.Debugger.Contracts.csproj" ],
+          "files": [ "ND100MicroCpu.Core/ND100MicroCpu.Core.csproj", "ND100MicroCpu.Cli/ND100MicroCpu.Cli.csproj", "ND100MicroCpu.Debugger.Contracts/ND100MicroCpu.Debugger.Contracts.csproj" ],
           "exclude": [ "**/*.Tests/**", "**/tests/**", "**/tools/**", "**/obj/**", "**/bin/**" ],
           "src": ".."
         }
@@ -30,22 +30,22 @@
       { "files": [ "images/**" ] },
       {
         "_comment": "The repository's own icon for the page header and the browser tab; without these the template ships its own letter D.",
-        "files": [ "assets/NDMicroCpu.svg", "assets/NDMicroCpu.ico" ],
+        "files": [ "assets/ND100MicroCpu.svg", "assets/ND100MicroCpu.ico" ],
         "src": "..",
         "dest": ""
       }
     ],
     "output": "_site",
     "globalMetadata": {
-      "_appName": "NDMicroCpu",
-      "_appTitle": "NDMicroCpu",
-      "_appLogoPath": "assets/NDMicroCpu.svg",
-      "_appFaviconPath": "assets/NDMicroCpu.ico",
-      "_appFooter": "Copyright (c) 1985-2026 Ronny Hansen - MIT License - RetroCore Labs - <a href=\"https://github.com/RetroCoreLabs/NDMicroCpu\">Source on GitHub</a>",
+      "_appName": "ND100MicroCpu",
+      "_appTitle": "ND100MicroCpu",
+      "_appLogoPath": "assets/ND100MicroCpu.svg",
+      "_appFaviconPath": "assets/ND100MicroCpu.ico",
+      "_appFooter": "Copyright (c) 1985-2026 Ronny Hansen - MIT License - RetroCore Labs - <a href=\"https://github.com/RetroCoreLabs/ND100MicroCpu\">Source on GitHub</a>",
       "_enableSearch": true,
       "_disableContribution": false,
       "_gitContribute": {
-        "repo": "https://github.com/RetroCoreLabs/NDMicroCpu",
+        "repo": "https://github.com/RetroCoreLabs/ND100MicroCpu",
         "branch": "main"
       }
     },

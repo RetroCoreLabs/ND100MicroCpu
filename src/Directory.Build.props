@@ -1,5 +1,5 @@
 <Project>
-  <!-- Repo-wide build settings (NDMicroCpu). See NAMING.md "App repos" in the RetroCoreLabs workspace. -->
+  <!-- Repo-wide build settings (ND100MicroCpu). See NAMING.md "App repos" in the RetroCoreLabs workspace. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -15,8 +15,8 @@
     <Authors>Ronny Hansen</Authors>
     <Company>RetroCoreLabs</Company>
     <Copyright>Copyright (c) 1985-$([System.DateTime]::Now.Year) Ronny Hansen</Copyright>
-    <PackageProjectUrl>https://github.com/RetroCoreLabs/NDMicroCpu</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/RetroCoreLabs/NDMicroCpu</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/RetroCoreLabs/ND100MicroCpu</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/RetroCoreLabs/ND100MicroCpu</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

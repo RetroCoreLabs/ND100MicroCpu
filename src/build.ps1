@@ -65,7 +65,7 @@ if (-not $Output) { $Output = Join-Path $root (Join-Path 'publish' $Runtime) }
 $common = @('-nodeReuse:false')
 
 # The solution is named explicitly so the script works from any current directory, not only from src.
-$sln = Join-Path $root 'NDMicroCpu.slnx'
+$sln = Join-Path $root 'ND100MicroCpu.slnx'
 
 function Write-Head($text) {
     Write-Host ''

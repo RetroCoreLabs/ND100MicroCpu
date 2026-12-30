@@ -1,10 +1,16 @@
 # Changelog
 
-All notable changes to NDMicroCpu are recorded here. The format follows
+All notable changes to ND100MicroCpu are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the version numbers follow
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+### Changed
+
+- Renamed from NDMicroCpu to ND100MicroCpu, after the CPU family it belongs to: the repository, the
+  projects and namespaces, the console machine's program file and the documentation site. The gRPC
+  service keeps its old name on the wire, so existing clients still connect.
 
 ### Added
 
@@ -27,7 +33,7 @@ All notable changes to NDMicroCpu are recorded here. The format follows
   the contract's C# namespace, so the move to this repository silently renamed the service and
   every call from the RetroCore comparison tests failed with "Service is unimplemented".
 - Repository created from the ND-110 emulator repository: the micro code level CPU emulator
-  (`NDMicroCpu.Core`), the console machine, the micro code command line, the web emulator, the
+  (`ND100MicroCpu.Core`), the console machine, the micro code command line, the web emulator, the
   gRPC debugger, the CPU test suite, the INSTRUCTION-VERIFY reference traces and the two
   microprogrammer's manuals.
 

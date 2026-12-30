@@ -1,0 +1,51 @@
+# ndmicrodebug - a gRPC server in front of the micro code CPU
+
+Another emulator can drive this CPU one macro instruction at a time and compare itself against
+it: load a register set, step, and read, write or clear memory. That is how the RetroCore ND-100
+emulator's instruction tests are checked against the micro code, which is the ground truth.
+
+The contract is code-first gRPC (protobuf-net): the messages and the service interface are in
+the `ND100MicroCpu.Debugger.Contracts` project, and a client references that project or copies the
+file. Every `[DataMember(Order = n)]` number is part of the wire format; change a field and the
+other side must change too.
+
+## Run it
+
+```powershell
+# from the repository root
+dotnet run --project src\ND100MicroCpu.Debugger            # ND-110, RASK micro code (default)
+dotnet run --project src\ND100MicroCpu.Debugger -- --nd120 # ND-120, DELILAH-L micro code
+```
+
+The server boots the CPU through its self-test with INSTRUCTION-B loaded, then listens for gRPC
+on port 9000 (HTTP/2). `--nd110` and `--nd120` pick the CPU and with it the micro code; a
+comparison run against both tells whether an instruction behaves the same on the two machines.
+The ND-120 boot takes longer because its self-test runs the full master-clear wait.
+
+`--cover <file>` records micro code coverage: after every `Step` the file is rewritten with the
+control store address (octal, one per line) of every micro word the stepped instructions have
+executed since the server started. The self-test is not counted. Hold the file against the
+listing to see which micro words a test run never reached - that is how "every path of this
+instruction is tested" becomes a number instead of an opinion.
+
+The gRPC service name is pinned to `NDMicroCpu.Debugger.IDebuggerService` with
+`[ServiceContract(Name = ...)]` on the interface. A client whose copy of the contract lacks that
+name gets `Service is unimplemented` on every call, because protobuf-net.Grpc would otherwise
+derive the name from the client's own namespace. With no client connected the keyboard still goes to the emulated console:
+PageUp and PageDown switch the micro code log on and off, Home clears the screen.
+
+If a serial port named COM11 can be opened the server also attaches a real ND-110/CX over its
+OPCOM console at 9600 bps, for parity checks against real hardware; without the port it says so
+and carries on with the emulator alone.
+
+## The operations
+
+| Operation | What it does |
+|---|---|
+| `Sync` | Loads D, P, B, L, A, T, X and STS into the current program level |
+| `Step` | Runs a number of macro instructions and returns the registers; can also return every memory access the instructions made |
+| `ReadMemory`, `WriteMemory` | One word, physical or through a page table |
+| `ClearMemory` | Zeroes a range of physical memory, so a comparison starts from a clean image |
+
+`ndmicrodebug-client` (the `ND100MicroCpu.Debugger.Client` project) is the smallest possible client:
+it connects, steps once and prints P.

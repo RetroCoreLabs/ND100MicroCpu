@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Copies the control store images and listings the web emulator serves from NDMicroCpu.Core\microcode.
+  Copies the control store images and listings the web emulator serves from ND100MicroCpu.Core\microcode.
 
 .DESCRIPTION
   The browser fetches the micro code over HTTP from wwwroot\Assets (IAppService.AssetsFor), so the
@@ -15,8 +15,8 @@
 #>
 $ErrorActionPreference = 'Stop'
 $src = Split-Path -Parent $PSScriptRoot
-$from = Join-Path $src 'NDMicroCpu.Core\microcode'
-$to = Join-Path $src 'NDMicroCpu.Web\wwwroot\Assets'
+$from = Join-Path $src 'ND100MicroCpu.Core\microcode'
+$to = Join-Path $src 'ND100MicroCpu.Web\wwwroot\Assets'
 
 foreach ($name in 'ND-110-RASK', 'ND-120-DELILAH-L') {
     Copy-Item (Join-Path $from "$name.CODE") (Join-Path $to "$name-CODE.TXT") -Force

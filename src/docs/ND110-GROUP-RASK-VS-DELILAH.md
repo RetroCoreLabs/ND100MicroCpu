@@ -23,7 +23,7 @@ from comparing the dispatch maps at 006000-007750 only. This note compares the r
 
 ## Method
 
-The comparison is on the binary control store words in `NDMicroCpu.Core/microcode/*.CODE`, not
+The comparison is on the binary control store words in `ND100MicroCpu.Core/microcode/*.CODE`, not
 on the listing text (the two listings are formatted differently and leave out field defaults in
 different places, so a text diff is noise).
 
@@ -75,6 +75,6 @@ Not analysed further here.
 ## Reproducing it
 
 The comparison was done with a throw-away script against the two `.CODE`, `.SYMBOLS.TXT` and
-`.LISTING.TXT` files in `NDMicroCpu.Core/microcode`. The rules above are the whole method; a
-unit test that locks the result in belongs in `tests/NDMicroCpu.Core.Tests` and is listed as
+`.LISTING.TXT` files in `ND100MicroCpu.Core/microcode`. The rules above are the whole method; a
+unit test that locks the result in belongs in `tests/ND100MicroCpu.Core.Tests` and is listed as
 future work in the instruction verification plan.

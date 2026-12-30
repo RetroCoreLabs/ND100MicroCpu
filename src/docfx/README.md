@@ -1,7 +1,7 @@
 # DocFX site
 
-The API reference of NDMicroCpu, generated from the XML documentation comments and published to
-GitHub Pages at https://retrocorelabs.github.io/NDMicroCpu/ by `.github/workflows/docs.yml` on
+The API reference of ND100MicroCpu, generated from the XML documentation comments and published to
+GitHub Pages at https://retrocorelabs.github.io/ND100MicroCpu/ by `.github/workflows/docs.yml` on
 every push to `main`.
 
 ## Build it locally

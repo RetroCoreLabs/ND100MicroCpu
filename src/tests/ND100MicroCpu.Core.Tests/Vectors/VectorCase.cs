@@ -1,0 +1,235 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs/ND100MicroCpu
+// ND100MicroCpu — Running yesterday's micro code on today's machines
+//
+
+using System.Globalization;
+using System.Text;
+
+namespace ND100MicroCpu.Core.Tests.Vectors
+{
+    /// <summary>
+    /// One physical memory word: address and value.
+    /// </summary>
+    internal struct MemWord
+    {
+        public uint Address;
+        public ushort Value;
+
+        public MemWord(uint address, ushort value)
+        {
+            Address = address;
+            Value = value;
+        }
+    }
+
+    /// <summary>
+    /// One memory access the instruction made, in order: read or write, physical address, value.
+    /// </summary>
+    internal struct TraceWord
+    {
+        public bool IsWrite;
+        public uint Address;
+        public ushort Value;
+    }
+
+    /// <summary>
+    /// The eight registers of the current program level, as the gRPC debugger carries them.
+    /// </summary>
+    internal struct RegSet
+    {
+        public ushort D, P, B, L, A, T, X, STS;
+
+        public static bool Same(RegSet a, RegSet b)
+        {
+            return a.D == b.D && a.P == b.P && a.B == b.B && a.L == b.L
+                && a.A == b.A && a.T == b.T && a.X == b.X && a.STS == b.STS;
+        }
+    }
+
+    /// <summary>
+    /// One test vector for one ND-110/ND-120 group instruction: the state before, the instruction
+    /// words, and (once run on the micro code) the state after, the ordered memory trace, the
+    /// memory words touched and the micro words executed. One instruction has many cases, kept in
+    /// one <c>.vec</c> file written by <see cref="VectorFile"/>.
+    /// </summary>
+    internal sealed class VectorCase
+    {
+        public string Name = "";
+        public RegSet Before;
+        /// <summary>STBNK, STSRT, CMBUK - the WGLOB globals in force when the instruction runs.</summary>
+        public ushort Stbnk, Stsrt, Cmbuk;
+        public List<MemWord> Seeds = new List<MemWord>();
+        /// <summary>The instruction words, placed at P.</summary>
+        public ushort[] Words = new ushort[1];
+
+        // Filled by the run.
+        public RegSet After;
+        public List<TraceWord> Trace = new List<TraceWord>();
+        public List<MemWord> MemAfter = new List<MemWord>();
+        /// <summary>Control store addresses executed by the instruction, sorted.</summary>
+        public List<ushort> MicroHits = new List<ushort>();
+
+        public VectorCase Seed(uint address, ushort value)
+        {
+            Seeds.Add(new MemWord(address, value));
+            return this;
+        }
+
+        /// <summary>Addresses the instruction touched or that were seeded, sorted, no duplicates.</summary>
+        public List<uint> TouchedAddresses()
+        {
+            SortedSet<uint> set = new SortedSet<uint>();
+            for (int i = 0; i < Seeds.Count; i++) set.Add(Seeds[i].Address);
+            for (int i = 0; i < Trace.Count; i++) set.Add(Trace[i].Address);
+            List<uint> list = new List<uint>(set.Count);
+            SortedSet<uint>.Enumerator e = set.GetEnumerator();
+            while (e.MoveNext()) list.Add(e.Current);
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// All the cases of one instruction.
+    /// </summary>
+    internal sealed class VectorSet
+    {
+        public string Instruction = "";
+        public ushort Opcode;
+        public List<VectorCase> Cases = new List<VectorCase>();
+
+        public VectorCase Add(string name, ushort opcode = 0)
+        {
+            VectorCase c = new VectorCase { Name = name };
+            c.Words[0] = opcode == 0 ? Opcode : opcode;
+            c.Before.P = 0x180;   // 0600 octal, the address every oracle test uses
+            Cases.Add(c);
+            return c;
+        }
+    }
+
+    /// <summary>
+    /// The <c>.vec</c> text format. One line per fact, every number octal, so a C program can read it
+    /// with <c>strtoul(.., 8)</c> and nothing else:
+    /// <code>
+    /// instr NAME OPCODE
+    /// case NAME
+    /// regs D P B L A T X STS
+    /// glob STBNK STSRT CMBUK
+    /// mem ADDR VALUE            (repeated: the words seeded before the run)
+    /// words W0 [W1 ...]         (placed at P)
+    /// after D P B L A T X STS
+    /// trace R|W ADDR VALUE      (repeated, in order)
+    /// memafter ADDR VALUE       (repeated: every seeded or touched word after the run)
+    /// ucode ADDR ...            (control store addresses executed; consumers may ignore)
+    /// end
+    /// </code>
+    /// </summary>
+    internal static class VectorFile
+    {
+        static string O(uint v) => Convert.ToString(v, 8).PadLeft(6, '0');
+
+        public static string Write(VectorSet set, string cpuName)
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("# ").Append(set.Instruction).Append(" test vectors, generated by ND100MicroCpu from the ")
+              .Append(cpuName).Append(" micro code. Every number is octal. Do not edit by hand.\n");
+            sb.Append("instr ").Append(set.Instruction).Append(' ').Append(O(set.Opcode)).Append('\n');
+            for (int i = 0; i < set.Cases.Count; i++)
+            {
+                VectorCase c = set.Cases[i];
+                sb.Append("case ").Append(c.Name).Append('\n');
+                sb.Append("regs ").Append(Regs(c.Before)).Append('\n');
+                sb.Append("glob ").Append(O(c.Stbnk)).Append(' ').Append(O(c.Stsrt)).Append(' ').Append(O(c.Cmbuk)).Append('\n');
+                for (int k = 0; k < c.Seeds.Count; k++)
+                    sb.Append("mem ").Append(O(c.Seeds[k].Address)).Append(' ').Append(O(c.Seeds[k].Value)).Append('\n');
+                sb.Append("words");
+                for (int k = 0; k < c.Words.Length; k++) sb.Append(' ').Append(O(c.Words[k]));
+                sb.Append('\n');
+                sb.Append("after ").Append(Regs(c.After)).Append('\n');
+                for (int k = 0; k < c.Trace.Count; k++)
+                    sb.Append("trace ").Append(c.Trace[k].IsWrite ? 'W' : 'R').Append(' ')
+                      .Append(O(c.Trace[k].Address)).Append(' ').Append(O(c.Trace[k].Value)).Append('\n');
+                for (int k = 0; k < c.MemAfter.Count; k++)
+                    sb.Append("memafter ").Append(O(c.MemAfter[k].Address)).Append(' ').Append(O(c.MemAfter[k].Value)).Append('\n');
+                sb.Append("ucode");
+                for (int k = 0; k < c.MicroHits.Count; k++) sb.Append(' ').Append(O(c.MicroHits[k]));
+                sb.Append('\n');
+                sb.Append("end\n");
+            }
+            return sb.ToString();
+        }
+
+        static string Regs(RegSet r)
+        {
+            return O(r.D) + " " + O(r.P) + " " + O(r.B) + " " + O(r.L) + " " + O(r.A) + " " + O(r.T) + " " + O(r.X) + " " + O(r.STS);
+        }
+
+        public static VectorSet Read(string text)
+        {
+            VectorSet set = new VectorSet();
+            VectorCase? c = null;
+            string[] lines = text.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                if (line.Length == 0 || line[0] == '#') continue;
+                string[] f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                switch (f[0])
+                {
+                    case "instr":
+                        set.Instruction = f[1];
+                        set.Opcode = (ushort)Oct(f[2]);
+                        break;
+                    case "case":
+                        c = new VectorCase { Name = f[1] };
+                        set.Cases.Add(c);
+                        break;
+                    case "regs":
+                        c!.Before = ReadRegs(f);
+                        break;
+                    case "glob":
+                        c!.Stbnk = (ushort)Oct(f[1]); c.Stsrt = (ushort)Oct(f[2]); c.Cmbuk = (ushort)Oct(f[3]);
+                        break;
+                    case "mem":
+                        c!.Seeds.Add(new MemWord(Oct(f[1]), (ushort)Oct(f[2])));
+                        break;
+                    case "words":
+                        c!.Words = new ushort[f.Length - 1];
+                        for (int k = 1; k < f.Length; k++) c.Words[k - 1] = (ushort)Oct(f[k]);
+                        break;
+                    case "after":
+                        c!.After = ReadRegs(f);
+                        break;
+                    case "trace":
+                        c!.Trace.Add(new TraceWord { IsWrite = f[1] == "W", Address = Oct(f[2]), Value = (ushort)Oct(f[3]) });
+                        break;
+                    case "memafter":
+                        c!.MemAfter.Add(new MemWord(Oct(f[1]), (ushort)Oct(f[2])));
+                        break;
+                    case "ucode":
+                        for (int k = 1; k < f.Length; k++) c!.MicroHits.Add((ushort)Oct(f[k]));
+                        break;
+                    case "end":
+                        c = null;
+                        break;
+                    default:
+                        throw new FormatException($"line {i + 1}: unknown key '{f[0]}'");
+                }
+            }
+            return set;
+        }
+
+        static RegSet ReadRegs(string[] f)
+        {
+            RegSet r;
+            r.D = (ushort)Oct(f[1]); r.P = (ushort)Oct(f[2]); r.B = (ushort)Oct(f[3]); r.L = (ushort)Oct(f[4]);
+            r.A = (ushort)Oct(f[5]); r.T = (ushort)Oct(f[6]); r.X = (ushort)Oct(f[7]); r.STS = (ushort)Oct(f[8]);
+            return r;
+        }
+
+        static uint Oct(string s) => Convert.ToUInt32(s, 8);
+    }
+}

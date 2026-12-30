@@ -1,4 +1,4 @@
-# Contributing to NDMicroCpu
+# Contributing to ND100MicroCpu
 
 Thanks for looking. This file says how to get a build running, what the code is expected to look
 like, and what will get a change sent back.
@@ -41,7 +41,7 @@ against, and they are run by name when those traces need regenerating.
 
 ### The micro code the CPU runs
 
-`src/NDMicroCpu.Core/microcode` holds the control store images (`.CODE`), symbol files and listings
+`src/ND100MicroCpu.Core/microcode` holds the control store images (`.CODE`), symbol files and listings
 for ND-110 RASK and ND-120 DELILAH-L. They are the output of the NDMicroAsm assembler, copied here,
 never edited. The web emulator serves its own copies from `wwwroot/Assets`; a test fails when they
 differ, and `src/eng/sync-web-assets.ps1` refreshes them.
@@ -77,7 +77,7 @@ differ, and `src/eng/sync-web-assets.ps1` refreshes them.
    normal word works.
  - **Run `dotnet format`** from `src` if whitespace drifts; the build enforces the `.editorconfig`
    rules, including the file header on every `.cs` file.
- - **The gRPC contract is a wire format.** `NDMicroCpu.Debugger.Contracts` is mirrored in the
+ - **The gRPC contract is a wire format.** `ND100MicroCpu.Debugger.Contracts` is mirrored in the
    RetroCore repository; a changed `[DataMember(Order = n)]` breaks the other side silently.
 
 ### Naming

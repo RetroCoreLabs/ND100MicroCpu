@@ -7,7 +7,7 @@ LBITP, SBIT, SBITP, LBYTP, SBYTP, TSETP, RDUSP at 14051x) and the bank group (LA
 SACB, LXSB, LXCB, SZSB, SZCB at 14070x). 29 files, 609 cases.
 
 Every file is written by the micro code CPU - `Nd110GroupVectorTests.GenerateVectors` in
-`tests/NDMicroCpu.Core.Tests/Vectors` - from the case tables in `Nd110GroupVectorCases.cs`. The
+`tests/ND100MicroCpu.Core.Tests/Vectors` - from the case tables in `Nd110GroupVectorCases.cs`. The
 generator runs each case on the RASK micro code and again on DELILAH-L and refuses to write a file
 on which the two disagree. Nothing in these files is typed by hand.
 
@@ -32,7 +32,7 @@ the instruction runs at program level 0.
 
 ## Who reads them
 
-- `tests/NDMicroCpu.Core.Tests/Vectors/Nd110GroupVectorTests.cs` here: `VectorFilesMatchTheMicroCode`
+- `tests/ND100MicroCpu.Core.Tests/Vectors/Nd110GroupVectorTests.cs` here: `VectorFilesMatchTheMicroCode`
   re-runs every case on both micro codes and fails if a file no longer describes what the micro
   code does; `VectorsExecuteEveryMicroWordOfTheGroup` fails if any micro word of the group is no
   longer reached. The three `COND,IRQ` exits (RASK 004070, 004117, 004601) are excluded by name:
@@ -56,7 +56,7 @@ addresses sit at the top of the 64K word bank so the 16-bit address arithmetic w
 After a CPU change that is meant to change the group's behaviour, from `src`:
 
 ```powershell
-dotnet test tests\NDMicroCpu.Core.Tests -nodeReuse:false --filter "FullyQualifiedName~GenerateVectors"
+dotnet test tests\ND100MicroCpu.Core.Tests -nodeReuse:false --filter "FullyQualifiedName~GenerateVectors"
 ```
 
 then copy the files to the two consumers and say so in the commit. If the two micro codes
