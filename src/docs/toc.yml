@@ -6,6 +6,8 @@
   href: INSTRUCTION-VERIFY-Test-Campaign.md
 - name: ND-110/ND-120 Microcode Technical Details
   href: microcode-details.md
+- name: The ND-100 in this emulator
+  href: ND100-Hardware.md
 - name: ND-110 Microcode Boot Process
   href: ND110-Boot-Process.md
 - name: "The ND-110 instruction group: RASK versus DELILAH-L"

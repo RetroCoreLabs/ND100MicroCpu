@@ -1,13 +1,15 @@
 @inject IJSRuntime JS
 @inject ND100MicroCpu.Web.Services.IAppService appService
 
-@* CPU-type preference. Picks which machine the whole emulator runs (ND-110 RASK vs ND-120
-   DELILAH-L), which in turn decides the microcode ROM + listing loaded (debugger source view).
+@* CPU-type preference. Picks which machine the whole emulator runs (ND-100, ND-100/CX,
+   ND-110 RASK or ND-120 DELILAH-L), which in turn decides the microcode ROM + listing loaded (debugger source view).
    The choice is remembered in browser localStorage and re-applied on the next visit. *@
 <MudNavGroup Title="Preferences" Icon="@Icons.Material.Filled.Settings" Expanded="true">
     <div class="px-4 py-2">
         <MudSelect T="string" Label="CPU" Value="@_cpu" ValueChanged="OnCpuChanged"
                    Dense="true" Disabled="@_busy" Variant="Variant.Outlined">
+            <MudSelectItem Value="@("ND100")">ND-100 (3033S)</MudSelectItem>
+            <MudSelectItem Value="@("ND100CX")">ND-100/CX (3033E)</MudSelectItem>
             <MudSelectItem Value="@("ND110")">ND-110 (RASK)</MudSelectItem>
             <MudSelectItem Value="@("ND120")">ND-120 (DELILAH-L)</MudSelectItem>
         </MudSelect>
@@ -47,10 +49,9 @@
             Console.Error.WriteLine("The saved CPU choice could not be read: " + e.Message);
         }
 
-        if (saved == "ND110" || saved == "ND120")
+        if (saved != null && TryParseCpu(saved, out var target))
         {
             _cpu = saved;
-            var target = saved == "ND120" ? ND100MicroCpu.Core.Enums.CPUType.ND120 : ND100MicroCpu.Core.Enums.CPUType.ND110;
             if (target != appService.SelectedCpuType)
             {
                 _busy = true; StateHasChanged();
@@ -60,19 +61,22 @@
         }
         else
         {
-            _cpu = appService.SelectedCpuType == ND100MicroCpu.Core.Enums.CPUType.ND120 ? "ND120" : "ND110";
+            _cpu = appService.SelectedCpuType.ToString();
         }
         StateHasChanged();
     }
 
+    // The saved values are the names of the CPUType members.
+    static bool TryParseCpu(string name, out ND100MicroCpu.Core.Enums.CPUType type)
+        => Enum.TryParse(name, out type) && Enum.IsDefined(type) && type.ToString() == name;
+
     async Task OnCpuChanged(string value)
     {
-        if (value != "ND110" && value != "ND120") return;
+        if (!TryParseCpu(value, out var target)) return;
         _cpu = value;
         // Blazor redraws an event handler at its first await and again at its end.
         _busy = true;
 
-        var target = value == "ND120" ? ND100MicroCpu.Core.Enums.CPUType.ND120 : ND100MicroCpu.Core.Enums.CPUType.ND110;
         await appService.LoadCpuAsync(target);
         try
         {

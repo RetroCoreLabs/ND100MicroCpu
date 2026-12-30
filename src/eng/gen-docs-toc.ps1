@@ -15,6 +15,12 @@ $ErrorActionPreference = 'Stop'
 $src = Split-Path -Parent $PSScriptRoot
 $docs = Join-Path $src 'docs'
 
+# A plain YAML value may not hold a colon followed by a space.
+function Quote($text) {
+    if ($text.Contains(': ')) { return '"' + $text.Replace('\', '\\').Replace('"', '\"') + '"' }
+    return $text
+}
+
 function Title($path) {
     foreach ($line in Get-Content $path -Encoding utf8) {
         if ($line -match '^#\s+(.+)$') { return $Matches[1].Trim() }
@@ -31,11 +37,11 @@ $out = New-Object System.Collections.Generic.List[string]
 $out.Add('# The Guides section of the DocFX site (src\docfx). Written by eng\gen-docs-toc.ps1 from the')
 $out.Add('# documents git tracks in src\docs; run it after adding or renaming one, never edit by hand.')
 foreach ($g in $guides) {
-    $out.Add("- name: $(Title (Join-Path $docs $g))")
+    $out.Add("- name: $(Quote (Title (Join-Path $docs $g)))")
     $out.Add("  href: $g")
 }
 if (Test-Path (Join-Path $docs 'traces\README.md')) {
-    $out.Add("- name: $(Title (Join-Path $docs 'traces\README.md'))")
+    $out.Add("- name: $(Quote (Title (Join-Path $docs 'traces\README.md')))")
     $out.Add('  href: traces/README.md')
     $out.Add('  items:')
     foreach ($t in $traces) {

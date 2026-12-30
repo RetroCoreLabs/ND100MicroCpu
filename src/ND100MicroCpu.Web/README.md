@@ -32,5 +32,5 @@ Publishing (`dotnet publish -c Release`) ahead-of-time compiles the WebAssembly,
 | Terminal | Power, reset, and the console of the running machine |
 | Floppy drive | Mount a BPUN image as the floppy and boot it over the bus |
 
-The CPU type (ND-110 or ND-120) is chosen in the preferences panel of the navigation menu and
+The CPU type (ND-100, ND-100/CX, ND-110 or ND-120) is chosen in the preferences panel of the navigation menu and
 remembered in the browser.

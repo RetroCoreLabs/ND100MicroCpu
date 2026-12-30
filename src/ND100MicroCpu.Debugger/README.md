@@ -15,10 +15,11 @@ other side must change too.
 # from the repository root
 dotnet run --project src\ND100MicroCpu.Debugger            # ND-110, RASK micro code (default)
 dotnet run --project src\ND100MicroCpu.Debugger -- --nd120 # ND-120, DELILAH-L micro code
+dotnet run --project src\ND100MicroCpu.Debugger -- --nd100 # ND-100, card 3033S (--nd100cx: card 3033E)
 ```
 
 The server boots the CPU through its self-test with INSTRUCTION-B loaded, then listens for gRPC
-on port 9000 (HTTP/2). `--nd110` and `--nd120` pick the CPU and with it the micro code; a
+on port 9000 (HTTP/2). `--nd100`, `--nd100cx`, `--nd110` and `--nd120` pick the CPU and with it the micro code; a
 comparison run against both tells whether an instruction behaves the same on the two machines.
 The ND-120 boot takes longer because its self-test runs the full master-clear wait.
 

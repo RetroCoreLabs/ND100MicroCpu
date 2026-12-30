@@ -1,0 +1,63 @@
+# The ND-100 in this emulator
+
+The emulator runs the micro code of two ND-100 CPU cards:
+
+| CPU | Card | Micro code | Start with |
+|---|---|---|---|
+| ND-100 | 3033S | `ND-100-3033S`, 48 bit floating point | `--nd100` |
+| ND-100/CX | 3033E | `ND-100-3033E-CX`, 48 bit floating point, with the commercial, SINTRAN and stack instructions | `--nd100cx` |
+
+The images are the contents of the PROM chips on the cards. The ALU, the register file, the loop
+counter, the interrupt controller and the terminal circuit are the same code as for the ND-110.
+This page describes what is different.
+
+## The micro word
+
+64 bits, as on the ND-110, with these differences (ND-100 Microprogramming Description, ND-06.018.01):
+
+| Bits | On the ND-100 |
+|---|---|
+| 0-11 | Jump address, 12 bits |
+| 20-21 | Length of the micro cycle. 3 is WAIT: wait for the end of the memory or device request |
+| 25 | Jump with the low four address bits from the instruction, the load switch or the A field |
+| 26 | Load the writable control store |
+| 27 | Take the machine instruction from the bus; the next jump goes through the mapping PROM |
+
+## From machine instruction to micro code
+
+The upper ten bits of the instruction, and one bit that says whether privileged instructions are
+allowed, address a PROM of 2048 words that holds the micro address. The `.MAP` file next to each
+control store image is that PROM. When an interrupt or a panel request waits, the jump goes to a
+table instead: 3740-3757 octal for the interrupt levels, 3760-3767 for the panel.
+
+Micro address 0 is entered by a master clear, a page fault, a protect violation and a jump to a
+control store address that holds nothing (ROM out of range).
+
+## Memory
+
+The micro program sends out each request itself, for a fetch, an operand, an indirect address or a
+physical address, and collects the answer in a WAIT word. The memory management card checks the
+permit bits and the ring of the page, and keeps the paging status register. The micro program
+reaches the registers of that card with a select, a write and a read command.
+
+## The writable control store
+
+The machine instruction LWCS (143500 octal) copies memory addresses 36000-37777 to 256 micro words. Customer
+instructions executed before that give an illegal instruction interrupt.
+
+## What is not there
+
+- No display panel. The panel status register reads 0, and the micro code runs the operator
+  communication on the terminal.
+- No cache card. The cache status register says so.
+
+## Read from the ND-120, not from the ND-100
+
+Three details come from the gates of the ND-120, because the ND-100 card has not been read:
+
+- the order in which the panel requests are served, and what clears them;
+- the flip-flops behind the two rounding tests of the floating point routines;
+- the bit that is shifted in at the top of a double right shift, which is the carry of the adder.
+
+The micro code of the ND-100 passes its own self-test, all areas of INSTRUCTION-B that apply to the
+card, and the paging test program with them.

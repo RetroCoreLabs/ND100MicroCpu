@@ -6,6 +6,7 @@
 //
 
 using System.IO.Ports;
+using ND100MicroCpu.Core;
 using ND100MicroCpu.Debugger;
 using ProtoBuf.Grpc.Server;
 using static ND100MicroCpu.Core.Enums;
@@ -15,7 +16,8 @@ using static ND100MicroCpu.Core.Enums;
 // contract is ND100MicroCpu.Debugger.Contracts.IDebuggerService; code-first gRPC, see
 // https://learn.microsoft.com/en-us/aspnet/core/grpc/code-first).
 
-// --nd110 (default) runs the RASK micro code, --nd120 runs DELILAH-L. --cover <file> records
+// --nd110 (default) runs the RASK micro code, --nd120 runs DELILAH-L, --nd100 and --nd100cx
+// run the ND-100 cards 3033S and 3033E. --cover <file> records
 // every micro word executed by the stepped instructions into <file>. Everything else on the
 // command line goes to ASP.NET as before. Our flags are taken out first so the configuration
 // parser never sees a key with no value.
@@ -24,8 +26,7 @@ string? coverageFile = null;
 List<string> hostArgs = new List<string>(args.Length);
 for (int i = 0; i < args.Length; i++)
 {
-    if (string.Equals(args[i], "--nd120", StringComparison.OrdinalIgnoreCase)) cpuType = CPUType.ND120;
-    else if (string.Equals(args[i], "--nd110", StringComparison.OrdinalIgnoreCase)) cpuType = CPUType.ND110;
+    if (CPU.TryGetTypeFromArgument(args[i], out CPUType wanted)) cpuType = wanted;
     else if (string.Equals(args[i], "--cover", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) coverageFile = args[++i];
     else hostArgs.Add(args[i]);
 }
@@ -34,7 +35,7 @@ args = hostArgs.ToArray();
 Machine machine = new Machine(cpuType);
 machine.cpu.DisableInternalRTC();
 
-Console.Write($"Booting {(cpuType == CPUType.ND120 ? "ND-120 DELILAH-L" : "ND-110 RASK")} micro code startup...");
+Console.Write($"Booting {CPU.DescribeType(cpuType)} micro code startup...");
 machine.Initialize();
 Console.WriteLine("..done");
 

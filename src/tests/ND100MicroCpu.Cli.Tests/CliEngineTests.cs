@@ -19,6 +19,8 @@ namespace ND100MicroCpu.Cli.Tests
     public class CliEngineTests
     {
         [TestCase(CPUType.ND120)]
+        [TestCase(CPUType.ND100)]
+        [TestCase(CPUType.ND100CX)]
         [TestCase(CPUType.ND110)]
         public void Boot_ReachesFetch_NoSelfTestError(CPUType cpuType)
         {
@@ -28,6 +30,34 @@ namespace ND100MicroCpu.Cli.Tests
             Assert.That(report, Does.StartWith("Boot OK"),
                 $"Expected a clean boot to FETCH, got: {report}");
             Assert.That(report, Does.Not.Contain("SELF-TEST FAILED"));
+        }
+
+        // SAA 5, AAA 3 with A=2, COPY SA DD with A=1234, and a jump three words ahead.
+        [TestCase("170405", "A=0", "A=000005", "P=002001")]
+        [TestCase("172403", "A=2", "A=000005", "P=002001")]
+        [TestCase("146151", "A=1234", "D=001234", "P=002001")]
+        [TestCase("124003", "A=0", "A=000000", "P=002003")]
+        public void RunInstruction_OnTheNd100(string opcode, string preset, string expectedRegister, string expectedNext)
+        {
+            for (int card = 0; card < 2; card++)
+            {
+                var engine = new CliEngine(card == 0 ? CPUType.ND100 : CPUType.ND100CX);
+                engine.Boot();
+                for (int run = 0; run < 2; run++)
+                {
+                    string report = engine.RunInstruction(["runi", opcode, "P=2000", preset], trace: run == 1);
+                    Assert.That(report, Does.Contain("next FETCH at " + expectedNext), report);
+                    Assert.That(report.Substring(report.IndexOf("regs:", System.StringComparison.Ordinal)), Does.Contain(expectedRegister), report);
+                }
+            }
+        }
+
+        [Test]
+        public void PseudoCode_KnowsTheNd100Commands()
+        {
+            var engine = new CliEngine(CPUType.ND100);
+            Assert.That(engine.PseudoAt("16"), Does.Contain("READ(PageTable, IDB)")); // FETCH: COMM,RDRQ
+            Assert.That(engine.PseudoAt("21"), Does.Contain("WAIT;").And.Contain("IR = IDB;")); // USDBR: MAPJ and WAIT
         }
 
         [Test]

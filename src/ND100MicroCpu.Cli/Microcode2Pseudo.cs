@@ -12,7 +12,7 @@ using static ND100MicroCpu.Core.Enums;
 namespace ND100MicroCpu.Cli
 {
     /// <summary>
-    /// Converts an ND-110/120 decoded microcode word (ND100MicroCpu.Core.MicroCode) into readable C#-like
+    /// Converts a decoded ND-100, ND-110 or ND-120 microcode word (ND100MicroCpu.Core.MicroCode) into readable C#-like
     /// pseudo code ("english" output). Migrated from ND120CPUEMU's Microcode2Pseudo and adapted
     /// to ND100MicroCpu.Core's MicroCode field names and enum members (Commands/IDBSource/NextAddressSelect/
     /// StackControl/TestObjects/ALU*). Semantics for the command/MIS sub-ops come from the
@@ -77,6 +77,15 @@ namespace ND100MicroCpu.Cli
 
         private static string GenerateIdbSource(MicroCode mc)
         {
+            if (mc.IsNd100Word)
+            {
+                switch ((int)mc.IDBsource)
+                {
+                    case 7: return "IDB = MMR; // the selected register of the memory management card";
+                    case 10: return "IDB = ~PEA; // parity error address, inverted";
+                    case 11: return "IDB = ~PES; // parity error status, inverted";
+                }
+            }
             switch (mc.IDBsource)
             {
                 case IDBSource.none:
@@ -198,6 +207,11 @@ namespace ND100MicroCpu.Cli
 
         private static string GenerateCommand(MicroCode mc)
         {
+            if (mc.IsNd100Word)
+            {
+                string own = GenerateNd100Command(mc);
+                if (own.Length > 0) return own;
+            }
             switch (mc.command)
             {
                 case Commands.NONE: return "";
@@ -290,6 +304,25 @@ namespace ND100MicroCpu.Cli
             }
         }
 
+        /// <summary>The commands that are different on the ND-100; empty for the ones it shares.</summary>
+        private static string GenerateNd100Command(MicroCode mc)
+        {
+            string table = mc.MIS switch { 1 => "PageTable", 2 => "AltPageTable", _ => "same table" };
+            return (int)mc.command switch
+            {
+                8 => "if (F == 0) StoredAtP = true; // ESRP",
+                16 => "MMM.Select(IDB); // LDIR, select a register of the memory management card",
+                17 => "MMM.Write(IDB); // XMM, write the selected register",
+                24 => mc.MIS == 0 ? "READ(physical, IDB); // EXRQ, examine" : $"READ({table}, IDB); // IRDRQ, indirect address",
+                25 => "WRITE(physical, IDB); // DERQ, deposit; the data is on the bus in the next word",
+                28 => mc.MIS == 0 ? "READ(PageTable, IDB); // RDRQ, instruction fetch" : $"READ({table}, IDB); // RDRQ, operand",
+                29 => $"WRITE({table}, IDB); // WRRQ; the data is on the bus in the next word",
+                30 => "IDENT(IDB); // ask the interrupting device for its code",
+                31 => "IOX(IDB); // device register transfer",
+                _ => ""
+            };
+        }
+
         private static string CjmpCond(byte mis) => mis switch
         { 0 => "F15", 1 => "!F15", 2 => "F==0", 3 => "MF==0", _ => $"COND{mis}" };
         private static string Cnext1Cond(byte mis) => mis switch
@@ -307,6 +340,13 @@ namespace ND100MicroCpu.Cli
         {
             var ops = new List<string>();
 
+            if (mc.IsNd100Word)
+            {
+                if (mc.Wait) ops.Add("WAIT; // for the end of the request that is under way");
+                if (mc.MapJump) ops.Add("IR = IDB; // MAPJ, the next jump goes through the mapping PROM or to an interrupt");
+                if (mc.LoadWcs) ops.Add("LOAD_WCS(036000); // control store from memory, then micro address 0");
+            }
+
             // A JMP is only real when the sequencer actually selects Jump - the hardware
             // (Cpu.cs, "Latch new MAP address into MIC") only looks at jmpAddress in that
             // case. Rendering it for every word with the VECTOR bit produced spurious
@@ -315,7 +355,7 @@ namespace ND100MicroCpu.Cli
             // Macro-jump commands (JMP 26 / JMPX 27, incl. CONTINUE) set FETCH: the next
             // micro address comes from the macro-instruction dispatch, so the word's own
             // sequencer jump field is dead - rendering it would just print "JMP 00000".
-            if (mc.command == Commands.JMP_26 || mc.command == Commands.JMP_27)
+            if (!mc.IsNd100Word && (mc.command == Commands.JMP_26 || mc.command == Commands.JMP_27))
                 return ops;
 
             bool hasCond = mc.ECOND || mc.LOOP || mc.SCOND;
@@ -370,6 +410,7 @@ namespace ND100MicroCpu.Cli
                 return Target(mc.jmpAddress, symbols);
 
             int baseAddr = mc.jmpAddress & 0x1FF0;
+            if (mc.IsNd100Word) return $"{Oct(baseAddr, 5)}+{Nd100Vector(mc)}";
             return (mc.MIS & 1) == 0
                 ? $"{Oct(baseAddr, 5)}+IR(3:0)"
                 : $"{Oct(baseAddr, 5)}+Aop(3:0)";
@@ -379,10 +420,19 @@ namespace ND100MicroCpu.Cli
         private static string JumpComment(MicroCode mc)
         {
             if (mc.Vectored) return "";
+            if (mc.IsNd100Word) return $" // dispatch: low 4 bits of target come from {Nd100Vector(mc)} at runtime";
             return (mc.MIS & 1) == 0
                 ? " // dispatch: low 4 bits of target come from IR(3:0) at runtime"
                 : $" // dispatch: low 4 bits of target come from the A-operand ({Reg(mc.bits12_15 & 0xF)})";
         }
+
+        private static string Nd100Vector(MicroCode mc) => mc.MIS switch
+        {
+            0 => "IR(3:0)",
+            1 => "IR(10:8)",
+            2 => "ALD(3:0)",
+            _ => "Aop(3:0)"
+        };
 
         private static string Target(ushort address, SymbolTable? symbols)
         {

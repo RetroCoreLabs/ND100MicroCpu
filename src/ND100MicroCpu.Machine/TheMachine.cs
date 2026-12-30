@@ -34,10 +34,10 @@ namespace ND100MicroCpu.Machine
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
 
             // CPU already loaded its own cpuType-appropriate microcode in its constructor.
-            Console.WriteLine($"Initialized {cpuType}, uCode loaded");
+            Console.WriteLine($"Initialized {CPU.DescribeType(cpuType)}, uCode loaded");
 
             // Wire console output BEFORE booting so the binary-loader boot below is visible.
-            if (cpuType == CPUType.ND110)
+            if (cpuType != CPUType.ND120)
                 cpu.hw.uart.OnTextOutput += Uart_OnTextOutput;
             else
                 cpu.hw.uart2661.OnTextOutput += Uart_OnTextOutput;
@@ -154,7 +154,7 @@ namespace ND100MicroCpu.Machine
 
             // Bring the CPU to the OPCOM wait state (self-test must pass and reach a FETCH).
             cpu.hw.mic.LatchMap(0);
-            int budget = cpuType == CPUType.ND110 ? 300000 : 7000000;
+            int budget = cpuType != CPUType.ND120 ? 300000 : 7000000;
             bool reached = false;
             for (int i = 0; i < budget; i++)
             {

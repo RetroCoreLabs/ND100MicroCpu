@@ -1,6 +1,6 @@
 # ND100MicroCpu - the console machine
 
-The emulated ND-110 or ND-120 as a console program: it brings the CPU up through the micro code
+The emulated ND-100, ND-110 or ND-120 as a console program: it brings the CPU up through the micro code
 self-test to the OPCOM prompt, plugs the INSTRUCTION-B test program onto the bus as the floppy's
 binary-load device, types the load command the way an operator would, and from then on the
 keyboard is the machine's console terminal.
@@ -13,7 +13,7 @@ dotnet run --project src\ND100MicroCpu.Machine
 ```
 
 The executable is `ND100MicroCpu.exe` (self-contained copies are on the Releases page). The
-program starts as an ND-110; the CPU type is chosen in `Program.cs`.
+program starts as an ND-110; `--nd100`, `--nd100cx` and `--nd120` pick another CPU.
 
 ## What you see
 

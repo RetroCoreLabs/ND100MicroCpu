@@ -44,7 +44,7 @@ namespace ND100MicroCpu.Web.Services
         // --- CPU type selection (drives which microcode ROM + listing the whole app uses) ---
 
         private ND100MicroCpu.Core.Enums.CPUType _selectedCpuType = ND100MicroCpu.Core.Enums.CPUType.ND110;
-        /// <summary>Which CPU the emulator is currently running (ND-110 or ND-120).</summary>
+        /// <summary>Which CPU the emulator is currently running (ND-100, ND-100/CX, ND-110 or ND-120).</summary>
         public ND100MicroCpu.Core.Enums.CPUType SelectedCpuType => _selectedCpuType;
 
         /// <summary>Raised after a CPU switch has (re)loaded the microcode + listing, so pages that
@@ -54,9 +54,16 @@ namespace ND100MicroCpu.Web.Services
         /// <summary>The wwwroot/Assets file names (compiled microcode + listing) for a CPU type.
         /// Single source of truth so nothing is hardcoded per call site.</summary>
         private static (string code, string listing) AssetsFor(ND100MicroCpu.Core.Enums.CPUType t)
-            => t == ND100MicroCpu.Core.Enums.CPUType.ND120
-                ? ("ND-120-DELILAH-L-CODE.TXT", "ND-120-DELILAH-L-LISTING.TXT")
-                : ("ND-110-RASK-CODE.TXT", "ND-110-RASK-LISTING.TXT");
+        {
+            string name = t switch
+            {
+                ND100MicroCpu.Core.Enums.CPUType.ND120 => "ND-120-DELILAH-L",
+                ND100MicroCpu.Core.Enums.CPUType.ND100 => "ND-100-3033S",
+                ND100MicroCpu.Core.Enums.CPUType.ND100CX => "ND-100-3033E-CX",
+                _ => "ND-110-RASK"
+            };
+            return (name + "-CODE.TXT", name + "-LISTING.TXT");
+        }
 
         /// <summary>(Re)create the CPU for the given type and wire it to memory + console output.
         /// The type is baked into the CPU/CpuInternals at construction, so a switch is a rebuild.</summary>
@@ -66,9 +73,9 @@ namespace ND100MicroCpu.Web.Services
             _cpu = new ND100MicroCpu.Core.CPU(memory, type);
             memory.AttachCPU(_cpu);
 
-            // ND-110 console is hw.uart; ND-120 console is the SCN2661 (hw.uart2661). Wire whichever
+            // ND-100 and ND-110 console is hw.uart; ND-120 console is the SCN2661 (hw.uart2661). Wire whichever
             // this CPU type actually has so terminal output reaches the console text.
-            if (type == ND100MicroCpu.Core.Enums.CPUType.ND110)
+            if (type != ND100MicroCpu.Core.Enums.CPUType.ND120)
             {
                 if (_cpu.hw.uart != null) _cpu.hw.uart.OnTextOutput += Uart_OnTextOutput;
             }
@@ -216,12 +223,20 @@ namespace ND100MicroCpu.Web.Services
             microCodeSource = await listingResp.Content.ReadAsStringAsync();
             BuildMicroCodeLines();
 
-            // Compiled microcode (bytes) -> control store. The bool is the "is ND-110" flag the loader
-            // uses for the (slightly different) ND-110 vs ND-120 word packing.
+            // Compiled microcode (bytes) -> control store. The bool is the "bits 22-27 are stored inverted" flag the loader
+            // uses for the (slightly different) ND-100/ND-110 vs ND-120 word packing.
             var codeResp = await http.GetAsync($"Assets/{codeAsset}");
             codeResp.EnsureSuccessStatusCode();
             microCode = await codeResp.Content.ReadAsByteArrayAsync();
-            _cpu.hw.cs.LoadFromByteArray(microCode, type == ND100MicroCpu.Core.Enums.CPUType.ND110);
+            _cpu.hw.cs.LoadFromByteArray(microCode, type != ND100MicroCpu.Core.Enums.CPUType.ND120);
+
+            // The ND-100 cards also have an instruction mapping PROM.
+            if (_cpu.IsNd100)
+            {
+                var promResp = await http.GetAsync($"Assets/{codeAsset.Replace("-CODE.TXT", "-MAP.TXT")}");
+                promResp.EnsureSuccessStatusCode();
+                _cpu.LoadMappingProm(await promResp.Content.ReadAsByteArrayAsync());
+            }
 
             // Notify CPU-dependent views (microcode editor/debugger) that the machine changed so
             // they re-render against the newly loaded listing + control store.

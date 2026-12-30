@@ -176,6 +176,42 @@ namespace ND100MicroCpu.Core
         #endregion Public Properties
 
         /// <summary>
+        /// True when the word was decoded as an ND-100 micro word.
+        /// </summary>
+        public bool IsNd100Word { get; private set; }
+        /// <summary>
+        /// ND-100 bits 20-21 = 3: the word waits for the end of the memory or device request that is under way.
+        /// </summary>
+        public bool Wait { get; private set; }
+        /// <summary>
+        /// ND-100 bit 26: loads the writable control store from memory.
+        /// </summary>
+        public bool LoadWcs { get; private set; }
+        /// <summary>
+        /// ND-100 bit 27: takes the machine instruction from the bus; the next word jumps through the mapping PROM.
+        /// </summary>
+        public bool MapJump { get; private set; }
+
+        /// <summary>
+        /// Decodes an ND-100 micro word: the fields it shares with the ND-110, and bits 20, 21, 26 and 27, which mean something else.
+        /// </summary>
+        /// <param name="uc">
+        /// The 64 bit micro word, with bits 22-27 the right way up.
+        /// </param>
+        /// <remarks>
+        /// ND-100 Microprogramming Description ND-06.018.01, pages 19-28.
+        /// </remarks>
+        public void DecodeNd100MicroCode(ulong uc)
+        {
+            DecodeMicroCode(uc);
+            IsNd100Word = true;
+            jmpAddress = (ushort)(uc & 0xFFF); // 12 bits: bit 20 belongs to the cycle field here
+            Wait = ((uc >> 20) & 0x03) == 3;
+            LoadWcs = ((uc >> 26) & 0x01) != 0;
+            MapJump = ((uc >> 27) & 0x01) != 0;
+        }
+
+        /// <summary>
         /// Splits a 64-bit micro word into the fields of this instance.
         /// </summary>
         /// <param name="uc">

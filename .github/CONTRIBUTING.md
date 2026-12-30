@@ -42,7 +42,7 @@ against, and they are run by name when those traces need regenerating.
 ### The micro code the CPU runs
 
 `src/ND100MicroCpu.Core/microcode` holds the control store images (`.CODE`), symbol files and listings
-for ND-110 RASK and ND-120 DELILAH-L. They are the output of the NDMicroAsm assembler, copied here,
+for ND-100 3033S, ND-100/CX 3033E, ND-110 RASK and ND-120 DELILAH-L. They are the output of the NDMicroAsm assembler, copied here,
 never edited. The web emulator serves its own copies from `wwwroot/Assets`; a test fails when they
 differ, and `src/eng/sync-web-assets.ps1` refreshes them.
 

@@ -64,7 +64,7 @@ namespace ND100MicroCpu.Core
         /// <summary>
         /// Serial port on CPU board
         /// </summary>
-        public Uart uart = null!;        // created for ND110 only; the other CPU type leaves it null, callers go by cpuType
+        public Uart uart = null!;        // created for all but the ND120; that CPU type leaves it null, callers go by cpuType
 
         /// <summary>
         /// Serial port on CPU board for ND-120. 
@@ -156,7 +156,7 @@ namespace ND100MicroCpu.Core
             idb = new IDB();
             pic = new InterruptSubSystem();
 
-            if (cpuType == CPUType.ND110)
+            if (cpuType != CPUType.ND120)
             {
                 uart = new Uart();
                 uart.OnDataReceived += Uart_OnDataReceived;
@@ -191,7 +191,7 @@ namespace ND100MicroCpu.Core
         /// <param name="int12enabled"></param>
         internal void SetUartInt12Enabled(bool int12enabled)
         {
-            if (cpuType == CPUType.ND110)
+            if (cpuType != CPUType.ND120)
             {
                 uart.SetUartInt12Enabled(int12enabled);
             }
@@ -208,7 +208,7 @@ namespace ND100MicroCpu.Core
         /// <param name="int10enabled"></param>
         internal void SetUartInt10Enabled(bool int10enabled)
         {
-            if (cpuType == CPUType.ND110)
+            if (cpuType != CPUType.ND120)
             {
                 uart.SetUartInt10Enabled(int10enabled);
             }
@@ -235,7 +235,7 @@ namespace ND100MicroCpu.Core
         /// <param name="ch"></param>
         public void AddConsoleChar(char ch)
         {
-            if (cpuType == CPUType.ND110)
+            if (cpuType != CPUType.ND120)
             {
                 uart?.AddConsoleChar(ch);
             }
@@ -274,6 +274,9 @@ namespace ND100MicroCpu.Core
         private bool _panelInterruptDetected;
         private void Panel_OnPanelInterruptEvent()
         {
+            // The ND-100 has its own request flip-flops and interrupt entry (Nd100Panel).
+            if (cpuType is CPUType.ND100 or CPUType.ND100CX) return;
+
             if (panel.InterruptVector == Enums.PanelVector.MS20)
             {
                 if (IsRTCInterruptEnabled())
@@ -483,7 +486,7 @@ namespace ND100MicroCpu.Core
 
         internal int ReadIORegister()
         {
-            if (cpuType == CPUType.ND110)
+            if (cpuType != CPUType.ND120)
             {
                 return uart.ReadIORegister();
             }

@@ -1,4 +1,4 @@
-# ndmicrocli - the ND-110/ND-120 micro code command line
+# ndmicrocli - the ND-100/ND-110/ND-120 micro code command line
 
 An interactive console front-end on the working `ND100MicroCpu.Core` emulator core, with pseudo-C
 ("english") microcode output. It boots the real DELILAH / DELILAH-L microcode through the
@@ -48,6 +48,8 @@ Command-line arguments:
 |----------|--------|
 | *(none)* | ND-120 CPU type, loads the DELILAH-L microcode |
 | `--nd120` | Same as default, explicit |
+| `--nd100` | ND-100 CPU type, loads the micro code of card 3033S |
+| `--nd100cx` | ND-100/CX CPU type, loads the micro code of card 3033E |
 | `--nd110` | ND-110 CPU type, loads the DELILAH (ND-110) microcode |
 
 ## Build and test
@@ -233,7 +235,7 @@ bit, as implemented in `ND100MicroCpu.Core\Cpu.cs` and `MicroCode.cs`):
 Real captured output (ND-120 / DELILAH-L):
 
 ```text
-ND-110/120 microcode CLI — CPU type ND120. Type 'help' for commands, 'quit' to exit.
+ND-100/110/120 microcode CLI — CPU type ND-120 (DELILAH-L). Type 'help' for commands, 'quit' to exit.
 Loaded Control Store, length= 0x1317
 ND> boot
 Boot OK: reached FETCH after 33409 cycles. Micro addr=000000, STOP=True
@@ -292,7 +294,7 @@ flip-flop's setter is internal to the CPU library.
 
 `ND100MicroCpu.Cli.Tests` (NUnit) validates the CLI end-to-end on the real microcode:
 
-- Boots BOTH ND-120 and ND-110 to FETCH with no self-test error.
+- Boots ND-120, ND-110 and both ND-100 cards to FETCH with no self-test error.
 - Renders all 2538 loaded DELILAH-L microcode words as pseudo-C without crashing.
 - `runi` executes real instructions and the register results are asserted
   (SAA/AAA argument instructions with known outcomes).

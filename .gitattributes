@@ -3,6 +3,8 @@
 # binary inside) must never have their bytes touched on checkout.
 *.CODE binary
 *-CODE.TXT binary
+*.MAP binary
+*-MAP.TXT binary
 *.BPUN binary
 *.bpun binary
 *.pdf binary

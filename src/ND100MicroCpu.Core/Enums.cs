@@ -28,7 +28,15 @@ namespace ND100MicroCpu.Core
             /// <summary>
             /// ND-120. Runs the DELILAH micro code with the 2661 UART.
             /// </summary>
-            ND120
+            ND120,
+            /// <summary>
+            /// ND-100, CPU card 3033S. Runs the 48 bit ND-100 micro code with the ND-110 UART and a memory management card.
+            /// </summary>
+            ND100,
+            /// <summary>
+            /// ND-100/CX, CPU card 3033E. The ND-100 with the commercial and SINTRAN extension micro code.
+            /// </summary>
+            ND100CX
         }
 
         /// <summary>

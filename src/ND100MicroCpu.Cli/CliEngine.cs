@@ -34,14 +34,19 @@ namespace ND100MicroCpu.Cli
 
         // ND-120 self-test error handler (STERR). From ND-120-DELILAH-L.LISTING.TXT via
         // TestND110/Boot/TestBootSequence.cs: ND-120 STERR = 002156 octal = 0x46E,
-        // ND-110 STERR = 002111 octal = 0x449.
-        private static ushort SterrAddress(CPUType t) => t == CPUType.ND110 ? (ushort)0x449 : (ushort)0x46E;
+        // ND-110 STERR = 002111 octal = 0x449. Both ND-100 cards: 001667 octal = 0x3B7.
+        private static ushort SterrAddress(CPUType t) => t switch
+        {
+            CPUType.ND110 => 0x449,
+            CPUType.ND120 => 0x46E,
+            _ => 0x3B7
+        };
 
         /// <summary>
         /// Creates the engine with a fresh CPU of the given type; the CPU boots on the first command that needs it.
         /// </summary>
         /// <param name="cpuType">
-        /// ND-110 or ND-120.
+        /// ND-100, ND-100/CX, ND-110 or ND-120.
         /// </param>
         public CliEngine(CPUType cpuType = CPUType.ND120)
         {
@@ -127,7 +132,7 @@ namespace ND100MicroCpu.Cli
                 if (_breakpoints.Contains(_cpu.hw.mic.map))
                     return $"*** BREAKPOINT at micro addr {CurrentMicroAddressOctal} after {i + 1} ticks ***";
 
-                if (_cpu.hw.mac.FETCH)
+                if (_cpu.AtInstructionStart)
                     return $"reached FETCH. Micro addr={CurrentMicroAddressOctal}";
             }
             return $"did NOT reach FETCH within {maxTicks} ticks (micro addr={CurrentMicroAddressOctal})";
@@ -219,6 +224,7 @@ namespace ND100MicroCpu.Cli
             sb.AppendLine($"executed one instruction; next FETCH at P={Oct(result)}");
             sb.AppendLine();
             sb.AppendLine(RegDump());
+            if (_cpu.IsNd100) sb.AppendLine("(P is one ahead: the ND-100 has already fetched the next instruction)");
             sb.AppendLine($"STS={Oct(_cpu.hw.alu.ReadRegisterE(RegisterEnum.STS))}");
             return sb.ToString();
         }
@@ -258,8 +264,7 @@ namespace ND100MicroCpu.Cli
 
                 // Pseudo-C of the word ABOUT to execute (fresh decode from the control store).
                 ulong word = _cpu.hw.cs.Read(csAddr);
-                var mc = new MicroCode();
-                mc.DecodeMicroCode(word);
+                MicroCode mc = Decode(word);
                 sb.AppendLine($"CS {Oct(csAddr)}:");
                 sb.Append(Microcode2Pseudo.GeneratePseudoCode(mc, csAddr, _symbols));
                 if (sb.Length > 0 && sb[sb.Length - 1] != '\n') sb.AppendLine();
@@ -281,10 +286,10 @@ namespace ND100MicroCpu.Cli
                 sb.AppendLine();
 
                 if (steps >= maxSteps) return -1;
-            } while (!_cpu.hw.mac.FETCH);
+            } while (!_cpu.AtInstructionStart);
 
             sb.AppendLine($"--- {steps} microcode steps ---");
-            return _cpu.hw.alu.ReadRegisterE(RegisterEnum.P);
+            return _cpu.IsNd100 ? _cpu.hw.mac.fetch_address : _cpu.hw.alu.ReadRegisterE(RegisterEnum.P);
         }
 
         /// <summary>Write a register by name (value octal, or 0x-prefixed hex).</summary>
@@ -450,8 +455,7 @@ namespace ND100MicroCpu.Cli
             if (!TryParseNumber(octalAddr, out ushort a))
                 return $"Invalid address '{octalAddr}'.";
             ulong word = _cpu.hw.cs.Read(a);
-            var mc = new MicroCode();
-            mc.DecodeMicroCode(word);
+            MicroCode mc = Decode(word);
             return $"CS {Oct(a)}:\n" + Microcode2Pseudo.GeneratePseudoCode(mc, a, _symbols);
         }
 
@@ -479,12 +483,20 @@ namespace ND100MicroCpu.Cli
                 ushort a = (ushort)(start + i);
                 ulong word = _cpu.hw.cs.Read(a);
                 // Fresh MicroCode per word: DecodeMicroCode may not reset every field.
-                var mc = new MicroCode();
-                mc.DecodeMicroCode(word);
+                MicroCode mc = Decode(word);
                 sb.AppendLine($"CS {Oct(a)}:");
                 sb.AppendLine(Microcode2Pseudo.GeneratePseudoCode(mc, a, _symbols));
             }
             return sb.ToString();
+        }
+
+        /// <summary>Decodes a control store word the way the engine's CPU does.</summary>
+        private MicroCode Decode(ulong word)
+        {
+            var mc = new MicroCode();
+            if (_cpu.IsNd100) mc.DecodeNd100MicroCode(word);
+            else mc.DecodeMicroCode(word);
+            return mc;
         }
 
         private static bool TryParseRegister(string name, out RegisterEnum reg)

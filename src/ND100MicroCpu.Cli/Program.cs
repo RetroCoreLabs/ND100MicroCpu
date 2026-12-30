@@ -6,19 +6,19 @@
 //
 
 using ND100MicroCpu.Cli;
+using ND100MicroCpu.Core;
 using static ND100MicroCpu.Core.Enums;
 
-// ND-110/120 microcode CLI: an interactive front-end on the working ND100MicroCpu.Core, with pseudo-C
+// ND-100/110/120 microcode CLI: an interactive front-end on the working ND100MicroCpu.Core, with pseudo-C
 // ("english") microcode output. Thin REPL — all command logic lives in CliEngine.
 
 CPUType cpuType = CPUType.ND120;
 for (int i = 0; i < args.Length; i++)
 {
-    if (string.Equals(args[i], "--nd110", StringComparison.OrdinalIgnoreCase)) cpuType = CPUType.ND110;
-    if (string.Equals(args[i], "--nd120", StringComparison.OrdinalIgnoreCase)) cpuType = CPUType.ND120;
+    if (CPU.TryGetTypeFromArgument(args[i], out CPUType wanted)) cpuType = wanted;
 }
 
-Console.WriteLine($"ND-110/120 microcode CLI — CPU type {cpuType}. Type 'help' for commands, 'quit' to exit.");
+Console.WriteLine($"ND-100/110/120 microcode CLI — CPU type {CPU.DescribeType(cpuType)}. Type 'help' for commands, 'quit' to exit.");
 var engine = new CliEngine(cpuType);
 
 while (true)

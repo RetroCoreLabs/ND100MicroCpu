@@ -95,7 +95,7 @@ namespace ND100MicroCpu.Debugger
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
 
 
-            Console.WriteLine($"Initializing {(CpuType == CPUType.ND120 ? "ND-120 (DELILAH-L)" : "ND-110 (RASK)")} for remote-debugging...");
+            Console.WriteLine($"Initializing {CPU.DescribeType(CpuType)} for remote-debugging...");
 
             // CPU already loaded its own microcode in its constructor; re-verify here.
             if (cpu.LoadCS())
@@ -143,7 +143,7 @@ namespace ND100MicroCpu.Debugger
             // Initialize CPU. The ND-120 self-test runs far longer than the ND-110 one (the
             // master-clear wait is the big part), so it gets the same budget TheMachine gives it.
 
-            int i = CpuType == CPUType.ND110 ? 100000 : 7000000;
+            int i = CpuType != CPUType.ND120 ? 100000 : 7000000;
 
             while (cpu.hw.mac.FETCH == false)
             {
@@ -156,8 +156,8 @@ namespace ND100MicroCpu.Debugger
             }
 
             //cpu.hw.cpu_regs.STOP = false;
-            // The console UART is a different chip on each board: Uart on the ND-110, 2661 on the ND-120.
-            if (CpuType == CPUType.ND110)
+            // The console UART is a different chip on each board: Uart on the ND-100 and ND-110, 2661 on the ND-120.
+            if (CpuType != CPUType.ND120)
                 cpu.hw.uart.OnTextOutput += Uart_OnTextOutput;
             else
                 cpu.hw.uart2661.OnTextOutput += Uart_OnTextOutput;

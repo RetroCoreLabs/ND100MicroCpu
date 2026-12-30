@@ -9,10 +9,10 @@
 [![licence](https://img.shields.io/github/license/RetroCoreLabs/ND100MicroCpu)](LICENSE)
 [![downloads](https://img.shields.io/github/downloads/RetroCoreLabs/ND100MicroCpu/total)](https://github.com/RetroCoreLabs/ND100MicroCpu/releases)
 
-**ND100MicroCpu is an emulator of the Norsk Data ND-110 and ND-120 CPUs that runs their real micro code, one 64-bit micro word at a time, for anyone who wants to know what the hardware actually did.**
+**ND100MicroCpu is an emulator of the Norsk Data ND-100, ND-110 and ND-120 CPUs that runs their real micro code, one 64-bit micro word at a time, for anyone who wants to know what the hardware actually did.**
 
 The name is that of the family: the ND-110 and the ND-120 are the later CPUs of the ND-100 line. The
-micro code of the original ND-100 does not run here, see [Current limitations](#current-limitations).
+original ND-100 is here with two of its CPU cards, the 3033S and the 3033E of the ND-100/CX.
 
 **[API documentation](https://retrocorelabs.github.io/ND100MicroCpu/)** - generated from the XML docs by `.github/workflows/docs.yml`.
 
@@ -32,7 +32,7 @@ micro code of the original ND-100 does not run here, see [Current limitations](#
 
 ## Why it exists
 
-An ND-110 or ND-120 does not execute its instruction set directly. A control store of 64-bit micro
+An ND-100, ND-110 or ND-120 does not execute its instruction set directly. A control store of 64-bit micro
 words does, one micro instruction per clock, and the macro instructions the programs see are
 whatever that micro code makes them. Most emulators re-implement the instruction set from the
 manuals and get the common cases right; the uncommon ones, the flags after an odd operand, the
@@ -61,8 +61,11 @@ No tagged release yet; `VersionPrefix` is 0.1.0.
 
 - The ND-110 with the RASK micro code and the ND-120 with the DELILAH-L micro code both boot
   through the self-test to OPCOM, load INSTRUCTION-B over the bus and pass its test areas.
-- Test suite: 276 tests, all passing (measured 18 October 2026 on net10.0). The core suite boots
-  the machine many times and takes between three and seven minutes.
+- The ND-100 (card 3033S) and the ND-100/CX (card 3033E) do the same with the micro code of their
+  own PROM chips, and also pass Norsk Data's paging test program. See
+  [The ND-100 in this emulator](src/docs/ND100-Hardware.md).
+- Test suite: 332 tests, all passing (measured 30 December 2026 on net11.0). The core suite boots
+  the machine many times and takes several minutes.
 - The web emulator builds and runs; its publish needs the `wasm-tools` workload.
 - The gRPC debugger builds and serves; the real-hardware serial link (OPCOM over COM11) was last
   used in 2023 and is not covered by tests.
@@ -85,7 +88,8 @@ No tagged release yet; `VersionPrefix` is 0.1.0.
 .\src\publish\win-x64\ND100MicroCpu.exe
 ```
 
-The console machine boots to INSTRUCTION-B's `>` prompt; type `HELP`. For the micro code command
+The console machine boots to INSTRUCTION-B's `>` prompt; type `HELP`. It is an ND-110 unless you
+start it with `--nd100`, `--nd100cx` or `--nd120`. For the micro code command
 line, `.\src\publish\win-x64\ndmicrocli.exe` and then `boot`, `runi 170405 P=2000`, `list 2000 8`.
 
 ## Building from source
@@ -117,9 +121,7 @@ rules the build enforces and what the test suite does.
 
 ## Current limitations
 
-- **No original ND-100.** Its control store image does not start on this emulator. Its micro words
-  hold a shorter jump address, and it finds the micro code of a macro instruction through a separate
-  mapping PROM where the ND-110 and ND-120 add a fixed number to the operation code.
+- **ND-100 without display panel and cache.** The operator communication runs on the terminal.
 - **Speed.** Every macro instruction costs tens of micro cycles, each fully modelled; the emulator
   is for understanding and checking, not for running SINTRAN at speed.
 - **Peripherals.** The bus carries the floppy in binary-load mode, the paper tape reader and a
@@ -166,6 +168,7 @@ platform means no release at all.
 
 ## Documentation
 
+- [The ND-100 in this emulator](src/docs/ND100-Hardware.md) - the micro word, the mapping PROM, memory and control store of the ND-100
 - [ND-110 boot process](src/docs/ND110-Boot-Process.md) - power-up to OPCOM, as the RASK micro code does it
 - [OPCOM commands](src/docs/opcom-commands.md) - the operator console built into the micro code
 - [Single step](src/docs/single-step.md) - how the micro code executes exactly one macro instruction

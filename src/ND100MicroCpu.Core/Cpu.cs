@@ -30,7 +30,7 @@ namespace ND100MicroCpu.Core
     /// <remarks>
     /// The main loop is in ExecuteMicroCode; the micro code itself comes from the .CODE images the NDMicroAsm assembler builds from the RASK and DELILAH listings.
     /// </remarks>
-    public class CPU
+    public partial class CPU
     {
         #region Variables 
 
@@ -89,6 +89,11 @@ namespace ND100MicroCpu.Core
         /// keep track of number of micro instructions executed 
         /// </summary>
         long _ucInstructionCount = 0;
+
+        /// <summary>
+        /// The bit the last micro instruction shifted out, the input of the M flip-flop.
+        /// </summary>
+        int shiftedOutBit;
 
         /// <summary>
         /// Number of micro instructions that has been executed
@@ -189,6 +194,7 @@ namespace ND100MicroCpu.Core
             iobus = new ND100MicroCpu.Core.NDBus.NDBus(new ND100MicroCpu.Core.NDBus.MemoryDmaBus(memory));
 
             Clear();
+            if (IsNd100) InitializeNd100();
             LoadCS();
 #if _TIMER_
             stopwatch.Start();
@@ -223,6 +229,7 @@ namespace ND100MicroCpu.Core
             hw.mic.LatchMap(0);
 
             this.Clear();
+            if (IsNd100) ResetNd100();
         }
 
         /// <summary>
@@ -237,7 +244,7 @@ namespace ND100MicroCpu.Core
         /// </returns>
         public int LoadCSArray(byte[] data)
         {
-            return hw.cs.LoadFromByteArray(data, cpuType == CPUType.ND110);
+            return hw.cs.LoadFromByteArray(data, cpuType != CPUType.ND120);
         }
 
         /// <summary>
@@ -251,13 +258,20 @@ namespace ND100MicroCpu.Core
         {
             string fileName = GetMicrocodeFileName(cpuType);
             string fullPath = System.IO.Path.Combine(AppContext.BaseDirectory, "MicroCode", fileName);
-            return hw.cs.LoadFromFile(fullPath, cpuType == CPUType.ND110);
+            if (IsNd100)
+            {
+                string promPath = System.IO.Path.ChangeExtension(fullPath, ".MAP");
+                if (System.IO.File.Exists(promPath)) LoadMappingProm(System.IO.File.ReadAllBytes(promPath));
+            }
+            return hw.cs.LoadFromFile(fullPath, cpuType != CPUType.ND120);
         }
 
         private static string GetMicrocodeFileName(CPUType type) => type switch
         {
             CPUType.ND110 => "ND-110-RASK.CODE",
             CPUType.ND120 => "ND-120-DELILAH-L.CODE",
+            CPUType.ND100 => "ND-100-3033S.CODE",
+            CPUType.ND100CX => "ND-100-3033E-CX.CODE",
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No microcode file mapped for this CPU type")
         };
 
@@ -282,7 +296,8 @@ namespace ND100MicroCpu.Core
         /// </summary>
         public void UnitTest_Fetch()
         {
-            FetchFromRAM();
+            if (IsNd100) FetchNd100Instruction();
+            else FetchFromRAM();
         }
 
         /// <summary>
@@ -317,14 +332,16 @@ namespace ND100MicroCpu.Core
             hw.alu.WriteRegisterE(RegisterEnum.P, address);
             hw.mac.LatchMacAddress(address);
 
-            FetchFromRAM();// Fetch            
+            UnitTest_Fetch();// Fetch            
             do
             {
                 TickCpu();
                 if (maxCnt-- <= 0) return -1; // give up after 100.000 instructions
 
-            } while (hw.mac.FETCH == false); // run until FETCH is set
+            } while (!AtInstructionStart); // run until FETCH is set
 
+            // The ND-100 has fetched the next instruction already and its P is one ahead.
+            if (IsNd100) return hw.mac.fetch_address;
             return hw.alu.ReadRegisterE(RegisterEnum.P);
         }
 
@@ -373,7 +390,7 @@ namespace ND100MicroCpu.Core
                 if (maxExecute <= 0) return false; // Stop after a fixed amount of microcode instructions
 
                 // If FETCH is set, then a macro instruction is to be loaded, exit happily
-            } while (hw.mac.FETCH == false);
+            } while (!AtInstructionStart);
 
             return true;
         }
@@ -461,7 +478,7 @@ namespace ND100MicroCpu.Core
             {
                 hw.panel.Tick(hw.cpu_regs.STOP);// Tick Real Time Clock inside PANEL
 
-                if (cpuType == CPUType.ND110)
+                if (cpuType != CPUType.ND120)
                 {
                     hw.uart?.Tick();
                 }
@@ -483,6 +500,17 @@ namespace ND100MicroCpu.Core
                 if ((busIrq & (1 << 11)) != 0) hw.SetInternalInterrupt(InterruptPin.INT11);
                 if ((busIrq & (1 << 12)) != 0) hw.SetInternalInterrupt(InterruptPin.INT12);
                 if ((busIrq & (1 << 13)) != 0) hw.SetInternalInterrupt(InterruptPin.INT13);
+            }
+
+            if (IsNd100)
+            {
+                // The clock interrupt of the CPU card is up as long as bits 0 (enable) and 3 (clock has run out)
+                // of the I/O control register are both set.
+                if ((hw.cpu_regs.IOControl & 0x09) == 0x09) hw.SetInternalInterrupt(InterruptPin.INT13);
+                if (!hw.cpu_regs.STOP) PanelRequests.ClearButtons();
+                ExecuteNd100MicroInstruction();
+                _ucInstructionCount++;
+                return;
             }
 
 #if _DETECT_BOOT_PROBLEM_
@@ -674,7 +702,7 @@ namespace ND100MicroCpu.Core
                             {
                                 // Macro "opcode" ticking on new FETCH MAC to be in sync with ND-100 emulator
                                 hw.panel.Tick(hw.cpu_regs.STOP);// Tick Real Time Clock inside PANEL
-                                if (cpuType == CPUType.ND110)
+                                if (cpuType != CPUType.ND120)
                                 {
                                     hw.uart?.Tick();
                                 }
@@ -1199,7 +1227,11 @@ namespace ND100MicroCpu.Core
 
                 //  If VECTOR = true, the vector address is the microinstruction branch address (Bits 0—11 plus Bit 20).
                 //  If false, the lower 4 bits of the vector address are determined by MISO (bit 42) to be either IR(O-3) or the A—operand.
-                if (microCode.Vectored)
+                if (IsNd100)
+                {
+                    newAddress = Nd100JumpAddress();
+                }
+                else if (microCode.Vectored)
                 {
                     // use pre-calculated vector
                     newAddress = microCode.jmpAddress;
@@ -1266,6 +1298,15 @@ namespace ND100MicroCpu.Core
 
 
         private bool ExecuteTestCondition(TestObjects testObject)
+        {
+            if (IsNd100) return ExecuteNd100TestCondition((int)testObject);
+            return ExecuteSharedTestCondition(testObject);
+        }
+
+        /// <summary>
+        /// The test objects that mean the same on every CPU of the family.
+        /// </summary>
+        private bool ExecuteSharedTestCondition(TestObjects testObject)
         {
             bool test_result = false;
 
@@ -1491,7 +1532,7 @@ namespace ND100MicroCpu.Core
                     break;
 
                 case Commands.RSDA:
-                    if (cpuType == CPUType.ND110)
+                    if (cpuType != CPUType.ND120)
                     {
                         hw.uart.ResetDataAvailable();
                     }
@@ -1507,7 +1548,7 @@ namespace ND100MicroCpu.Core
 
                         case 0:
                             // 06,0 = TBSTR
-                            if (this.cpuType == CPUType.ND110)
+                            if (this.cpuType != CPUType.ND120)
                             {
                                 Logger.Log($"TBSTR CSAR={Utils.Int2Oct(hw.mic.map)} data={Utils.Int2Oct(hw.idb.ReadLO())} P={Utils.Int2Oct(hw.alu.ReadRegisterE(RegisterEnum.P))} PIL={(hw.alu.STS >> 8) & 0x0F}", Logger.LogLevel.Debug);
                                 hw.uart.TransmitDataStrobe(hw.idb.ReadLO());
@@ -1567,7 +1608,7 @@ namespace ND100MicroCpu.Core
                     }
 
 
-                    if (cpuType == CPUType.ND110)
+                    if (cpuType != CPUType.ND120)
                     {
                         hw.uart.CONSOLE_n = (hw.cpu_regs.IOControl & 1 << 6) != 0;
 
@@ -2403,7 +2444,7 @@ namespace ND100MicroCpu.Core
                             break;
 
                         case 2:
-                            if (cpuType == CPUType.ND110)
+                            if (cpuType != CPUType.ND120)
                             {
                                 // In ND-110 reserved.
                                 Utils.Log($"@reserved");
@@ -2417,7 +2458,7 @@ namespace ND100MicroCpu.Core
                             break;
 
                         case 3:
-                            if (cpuType == CPUType.ND110)
+                            if (cpuType != CPUType.ND120)
                             {
                                 Utils.Log($"reserved");
                             }
@@ -2747,6 +2788,8 @@ namespace ND100MicroCpu.Core
                     break;
             }
             #endregion
+
+            shiftedOutBit = SIGNAL_SM1;
 
             // Set data input for RAM0/Q0/RAM15/Q15 based on MIS (SEL1+SEL0) and ALUD (I7 and I6)
 

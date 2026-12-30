@@ -10,10 +10,12 @@
     <!--
       The control store images the CPU loads at start (Cpu.LoadCS reads MicroCode\<cpu>.CODE next
       to the assembly) and the matching symbol and listing files the CLI and the tests read.
-      They are the output of the NDMicroAsm assembler for ND-110-RASK.uc and ND-120-DELILAH-L.uc;
-      regenerate them there and copy them here, never edit them.
+      They are the output of the NDMicroAsm assembler for ND-110-RASK.uc, ND-120-DELILAH-L.uc, ND-100-3033S.uc
+      and ND-100-3033E-CX.uc;
+      regenerate them there and copy them here, never edit them. The .MAP files are the instruction
+      mapping PROMs of the ND-100 cards: the dumps of chips b20, b19 and b18, one after the other.
     -->
-    <None Include="microcode\*.CODE;microcode\*.SYMBOLS.TXT;microcode\*.LISTING.TXT" Link="MicroCode\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="microcode\*.CODE;microcode\*.MAP;microcode\*.SYMBOLS.TXT;microcode\*.LISTING.TXT" Link="MicroCode\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

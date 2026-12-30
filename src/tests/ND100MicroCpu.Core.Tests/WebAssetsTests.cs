@@ -19,6 +19,12 @@ namespace ND100MicroCpu.Core.Tests
     {
         static string WebAssets() => Path.Combine(TestPaths.SrcDir(), "ND100MicroCpu.Web", "wwwroot", "Assets");
 
+        [TestCase("ND-100-3033S.CODE", "ND-100-3033S-CODE.TXT")]
+        [TestCase("ND-100-3033S.LISTING.TXT", "ND-100-3033S-LISTING.TXT")]
+        [TestCase("ND-100-3033S.MAP", "ND-100-3033S-MAP.TXT")]
+        [TestCase("ND-100-3033E-CX.CODE", "ND-100-3033E-CX-CODE.TXT")]
+        [TestCase("ND-100-3033E-CX.LISTING.TXT", "ND-100-3033E-CX-LISTING.TXT")]
+        [TestCase("ND-100-3033E-CX.MAP", "ND-100-3033E-CX-MAP.TXT")]
         [TestCase("ND-110-RASK.CODE", "ND-110-RASK-CODE.TXT")]
         [TestCase("ND-110-RASK.LISTING.TXT", "ND-110-RASK-LISTING.TXT")]
         [TestCase("ND-120-DELILAH-L.CODE", "ND-120-DELILAH-L-CODE.TXT")]
