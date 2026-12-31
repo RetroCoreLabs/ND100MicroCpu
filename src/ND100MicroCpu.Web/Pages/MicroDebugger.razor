@@ -386,7 +386,8 @@ else
 
         if (appService.Cpu.hw.mac.FETCH) // stopped at a FETCH operation
         {
-            appService.memAddress = lastValidAddress;
+            // The ND-100 has fetched already and stands at the first word of the next instruction.
+            if (!appService.Cpu.IsNd100) appService.memAddress = lastValidAddress;
             appService.cpuLog.Add($"Next is FETCH!");
         }
 
@@ -445,7 +446,7 @@ else
         } while (!stop);
 
 
-        if (appService.Cpu.hw.mac.FETCH) // stopped at a FETCH operation
+        if (appService.Cpu.hw.mac.FETCH && !appService.Cpu.IsNd100) // stopped at a FETCH operation
             appService.memAddress = lastValidAddress;
 
         LoadAndDecode(appService.memAddress);
@@ -526,6 +527,15 @@ else
             // Loading P via "reused variable [memAddress]", then loading opocde from RAM address
             appService.LogMsg($"Loading opcode from RAM at {Utils.Int2Oct(ramAddress)}", true);
             // P = address
+
+            if (appService.Cpu.IsNd100)
+            {
+                // The ND-100 fetches with its own micro code, which also moves P on.
+                appService.Cpu.FetchInstructionAt(ramAddress);
+                appService.memAddress = appService.Cpu.hw.mic.map;
+                LoadAndDecode(appService.memAddress);
+                return;
+            }
 
             // The P register points to the next machine instruction.
             appService.Cpu.hw.alu.WriteRegister((ushort)RegisterEnum.P, ramAddress);

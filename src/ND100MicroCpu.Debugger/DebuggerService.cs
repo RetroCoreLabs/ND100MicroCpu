@@ -71,6 +71,8 @@ namespace ND100MicroCpu.Debugger
             int pil = _machine.cpu.hw.alu.PIL;
             if (pil == 0x0d) request.RTCInterrupt = false;
 
+            _machine.FetchAgainWhenChanged();
+
             // Arm the memory trace ONLY around the actual stepping, so that the ReadMemory/WriteMemory
             // requests this service handles (and anything the host does between steps) can never be
             // mistaken for an access the executing instruction made.
@@ -81,14 +83,20 @@ namespace ND100MicroCpu.Debugger
             {
                 if (_machine.cpu.hw.panel.ForceRTC())
                 {
-                    _machine.cpu.StepMacroCode(); // trigger the IRQ handler
+                    // The ND-100 takes an interrupt when it fetches an instruction, so let it fetch again:
+                    // the interrupt is then served, and the step below runs the instruction after it.
+                    if (_machine.cpu.IsNd100) _machine.cpu.FetchInstructionAt(_machine.cpu.NextInstructionAddress);
+                    else _machine.cpu.StepMacroCode(); // trigger the IRQ handler
                     _machine.cpu.StepMacroCode(); // Run the opcode
                 }
                 else
                     _machine.cpu.StepMacroCode(); // Run the opcode
             }
             else
+            {
                 _machine.cpu.hw.panel.ClearRTC(); // Make sure we dont have an unexpected RTC interrupt
+                if (_machine.cpu.IsNd100) _machine.cpu.PanelRequests.ClearClock();
+            }
 
             for (int i = 0; i < request.Steps; i++)
             {
@@ -129,7 +137,7 @@ namespace ND100MicroCpu.Debugger
             ValueTask<StepResponse> response = new ValueTask<StepResponse>(new StepResponse
             {
                 D = _machine.cpu.ReadALURegister(ND100MicroCpu.Core.Enums.RegisterEnum.D, false),
-                P = _machine.cpu.ReadALURegister(ND100MicroCpu.Core.Enums.RegisterEnum.P, false),
+                P = _machine.cpu.NextInstructionAddress,
                 B = _machine.cpu.ReadALURegister(ND100MicroCpu.Core.Enums.RegisterEnum.B, false),
                 L = _machine.cpu.ReadALURegister(ND100MicroCpu.Core.Enums.RegisterEnum.L, false),
                 A = _machine.cpu.ReadALURegister(ND100MicroCpu.Core.Enums.RegisterEnum.A, false),
@@ -207,6 +215,7 @@ namespace ND100MicroCpu.Debugger
 
             //_machine.cpu.WriteALURegister(ND100MicroCpu.Core.Enums.RegisterEnum.STS, request.STS);
             _machine.cpu.hw.alu.LoadSTS(request.STS);
+            _machine.FetchFrom = request.P;
 
             ValueTask<SyncResponse> response = new ValueTask<SyncResponse>(new SyncResponse
             {
@@ -284,6 +293,7 @@ namespace ND100MicroCpu.Debugger
                 WriteSucceeded = true
             });
 
+            _machine.FetchFrom ??= _machine.cpu.NextInstructionAddress;
             try
             {
                 if (request.PhysicalMem)
@@ -321,6 +331,7 @@ namespace ND100MicroCpu.Debugger
                 return new ValueTask<ClearMemResponse>(new ClearMemResponse { Cleared = false });
             }
 
+            _machine.FetchFrom ??= _machine.cpu.NextInstructionAddress;
             _machine.cpu.memory.ClearRAM(request.Start, request.Count);
             return new ValueTask<ClearMemResponse>(new ClearMemResponse { Cleared = true });
         }

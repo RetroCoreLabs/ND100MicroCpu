@@ -11,5 +11,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/ND100MicroCpu.Core.Tests/ND100MicroCpu.Core.Tests.csproj" />
     <Project Path="tests/ND100MicroCpu.Cli.Tests/ND100MicroCpu.Cli.Tests.csproj" />
+    <Project Path="tests/ND100MicroCpu.Debugger.Tests/ND100MicroCpu.Debugger.Tests.csproj" />
   </Folder>
 </Solution>

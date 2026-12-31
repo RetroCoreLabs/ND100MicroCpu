@@ -60,6 +60,20 @@ namespace ND100MicroCpu.Cli.Tests
             Assert.That(engine.PseudoAt("21"), Does.Contain("WAIT;").And.Contain("IR = IDB;")); // USDBR: MAPJ and WAIT
         }
 
+        [TestCase(CPUType.ND100)]
+        [TestCase(CPUType.ND100CX)]
+        [TestCase(CPUType.ND110)]
+        public void StepMacro_RunsAnInstructionRightAfterBoot(CPUType cpuType)
+        {
+            var engine = new CliEngine(cpuType);
+            engine.Boot();
+            ushort start = engine.Cpu.NextInstructionAddress;
+            engine.Cpu.memory.WritePhysicalMemory(start, 0xF105); // 170405: A := 5
+            string report = engine.StepMacro();
+            Assert.That(engine.Cpu.ReadALURegister(RegisterEnum.A, false), Is.EqualTo(5), report);
+            Assert.That(engine.Cpu.NextInstructionAddress, Is.EqualTo(start + 1), report);
+        }
+
         [Test]
         public void StepMicro_AdvancesAndReports()
         {

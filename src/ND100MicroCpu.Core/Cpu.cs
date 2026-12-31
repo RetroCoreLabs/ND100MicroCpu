@@ -341,8 +341,7 @@ namespace ND100MicroCpu.Core
             } while (!AtInstructionStart); // run until FETCH is set
 
             // The ND-100 has fetched the next instruction already and its P is one ahead.
-            if (IsNd100) return hw.mac.fetch_address;
-            return hw.alu.ReadRegisterE(RegisterEnum.P);
+            return NextInstructionAddress;
         }
 
 
@@ -368,6 +367,19 @@ namespace ND100MicroCpu.Core
 
 
         /// <summary>
+        /// Starts a stopped CPU at the next instruction, for a debugger that steps it. Does nothing when it runs.
+        /// </summary>
+        /// <remarks>
+        /// A stopped ND-100 has no instruction waiting, so the instruction is fetched here.
+        /// </remarks>
+        public void StartIfStopped()
+        {
+            if (!hw.cpu_regs.STOP) return;
+            if (IsNd100) FetchInstructionAt(NextInstructionAddress);
+            else hw.cpu_regs.STOP = false;
+        }
+
+        /// <summary>
         /// Executes one macro instruction: runs micro code from the current address until the next fetch.
         /// </summary>
         /// <returns>
@@ -378,8 +390,7 @@ namespace ND100MicroCpu.Core
             // max # of microcode steps, just for safety..
             int maxExecute = 100000;
 
-            // If CPU is stopped, start it
-            if (hw.cpu_regs.STOP) hw.cpu_regs.STOP = false;
+            StartIfStopped();
 
             // Now step the macrocode, using
             do
@@ -402,6 +413,11 @@ namespace ND100MicroCpu.Core
         /// </summary>
         public void StepMicroCode()
         {
+            if (IsNd100)
+            {
+                ExecuteNd100MicroInstruction(); // reads and decodes the word itself
+                return;
+            }
             InternalExecuteMicroCode();  // Will return -1 when micro instruction is done (meaning, its ready for a new macro instruction)
         }
 
@@ -834,6 +850,11 @@ namespace ND100MicroCpu.Core
         /// <returns></returns>
         public bool Fetch(ushort operand)
         {
+            if (IsNd100)
+            {
+                EnterNd100Instruction(operand);
+                return LoadMicroCode();
+            }
 
             #region Initialize CPU register via MacroOperand
             hw.cpu_regs.Operand = operand;
@@ -877,7 +898,7 @@ namespace ND100MicroCpu.Core
                 Utils.Log($"[MAP:{Utils.Int2Oct(hw.mic.map, true)}]");
 
                 // Load MicroCode from Control Store            
-                ulong uc = hw.cs.Read(hw.mic.map);
+                ulong uc = hw.cs.Read(IsNd100 ? ControlStoreAddress(hw.mic.map) : hw.mic.map);
 
 #if _DUMP_MICROCODE_FOR_TEST_
                 if (hw.mic.map!=1023)
@@ -887,7 +908,8 @@ namespace ND100MicroCpu.Core
                 if (uc == 0) return false; // HALT
 
                 // Decode the microinstruction
-                microCode.DecodeMicroCode(uc);
+                if (IsNd100) microCode.DecodeNd100MicroCode(uc);
+                else microCode.DecodeMicroCode(uc);
 
                 // Set register ARG to be the 16 lower bits of the microinstruction.
                 hw.cpu_regs.ARG = (ushort)uc;

@@ -64,7 +64,7 @@ No tagged release yet; `VersionPrefix` is 0.1.0.
 - The ND-100 (card 3033S) and the ND-100/CX (card 3033E) do the same with the micro code of their
   own PROM chips, and also pass Norsk Data's paging test program. See
   [The ND-100 in this emulator](src/docs/ND100-Hardware.md).
-- Test suite: 336 tests, all passing (measured 30 December 2026 on net11.0). The core suite boots
+- Test suite: 365 tests, all passing (measured 31 December 2026 on net11.0). The core suite boots
   the machine many times and takes several minutes.
 - The web emulator builds and runs; its publish needs the `wasm-tools` workload.
 - The gRPC debugger builds and serves; the real-hardware serial link (OPCOM over COM11) was last
@@ -114,7 +114,7 @@ rules the build enforces and what the test suite does.
 | `src/ND100MicroCpu.Cli/` | `ndmicrocli` |
 | `src/ND100MicroCpu.Web/` | The Blazor WebAssembly emulator |
 | `src/ND100MicroCpu.Debugger/`, `.Debugger.Contracts/`, `.Debugger.Client/` | The gRPC server, its contract and the sample client |
-| `src/tests/` | The NUnit suites: `ND100MicroCpu.Core.Tests` (CPU, PIC, MMU, boot, INSTRUCTION-B areas, trace generators) and `ND100MicroCpu.Cli.Tests` |
+| `src/tests/` | The NUnit suites: `ND100MicroCpu.Core.Tests` (CPU, PIC, MMU, boot, INSTRUCTION-B areas, trace generators), `ND100MicroCpu.Cli.Tests` and `ND100MicroCpu.Debugger.Tests` |
 | `src/docs/` | The technical references, the two microprogrammer's manuals, and the INSTRUCTION-B reference traces |
 | `src/docfx/` | The API site |
 | `src/eng/` | `sync-web-assets.ps1` and the documentation checker |

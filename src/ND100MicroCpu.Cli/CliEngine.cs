@@ -121,9 +121,8 @@ namespace ND100MicroCpu.Cli
         /// </summary>
         public string StepMacro(int maxTicks = 100000)
         {
-            // Same "if stopped, start it" behaviour as cpu.StepMacroCode() (STOP's setter
-            // is internal to ND100MicroCpu.Core, hence the UnitTest_ debugger hook).
-            if (_cpu.hw.cpu_regs.STOP) _cpu.UnitTest_SetStop(false);
+            // Same "if stopped, start it" behaviour as cpu.StepMacroCode().
+            _cpu.StartIfStopped();
 
             for (int i = 0; i < maxTicks; i++)
             {
@@ -289,7 +288,7 @@ namespace ND100MicroCpu.Cli
             } while (!_cpu.AtInstructionStart);
 
             sb.AppendLine($"--- {steps} microcode steps ---");
-            return _cpu.IsNd100 ? _cpu.hw.mac.fetch_address : _cpu.hw.alu.ReadRegisterE(RegisterEnum.P);
+            return _cpu.NextInstructionAddress;
         }
 
         /// <summary>Write a register by name (value octal, or 0x-prefixed hex).</summary>

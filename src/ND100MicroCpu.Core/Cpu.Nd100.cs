@@ -185,6 +185,32 @@ namespace ND100MicroCpu.Core
         public bool AtInstructionStart => hw.mac.FETCH && (!IsNd100 || interruptEntry < 0 || hw.cpu_regs.STOP);
 
         /// <summary>
+        /// The address of the machine instruction that is about to start. Valid between two instructions.
+        /// </summary>
+        /// <remarks>
+        /// The P register itself is one ahead on the ND-100: the instruction has been fetched already.
+        /// </remarks>
+        public ushort NextInstructionAddress => IsNd100 ? hw.mac.fetch_address : (ushort)hw.alu.ReadRegisterE(RegisterEnum.P);
+
+        /// <summary>
+        /// Makes the instruction at an address the next one, for a debugger that has changed P or the memory.
+        /// </summary>
+        /// <param name="address">
+        /// The address of the instruction.
+        /// </param>
+        /// <remarks>
+        /// The ND-100 reads the instruction here, with its own micro code, and throws away the one it had
+        /// fetched. The others read it when they start on it. The CPU is started if it was stopped.
+        /// </remarks>
+        public void FetchInstructionAt(ushort address)
+        {
+            hw.cpu_regs.STOP = false;
+            hw.alu.WriteRegisterE(RegisterEnum.P, address);
+            hw.mac.LatchMacAddress(address);
+            if (IsNd100) FetchNd100Instruction();
+        }
+
+        /// <summary>
         /// Fetches the instruction P points at with the micro code's own routine, up to the jump into its micro code.
         /// </summary>
         void FetchNd100Instruction()
@@ -546,9 +572,13 @@ namespace ND100MicroCpu.Core
                 hw.mac.FETCH = interruptEntry != PanelTable + (int)PanelVector.MACL;
                 hw.mac.fetch_address = (ushort)(hw.alu.ReadRegisterE(RegisterEnum.P) - 1);
                 if (interruptEntry >= 0) return (ushort)interruptEntry;
-                int index = instruction100 >> 6;
-                if (MemoryManagement.PrivilegedAllowed) index |= 0x400;
-                return mappingProm[index];
+                if (internalRtcDisabled)
+                {
+                    // The debugger server lets the clock and the console run once per machine instruction.
+                    hw.panel.Tick(hw.cpu_regs.STOP);
+                    hw.uart?.Tick();
+                }
+                return MappedAddress();
             }
 
             if (microCode.Vectored) return microCode.jmpAddress; // the property is true for a plain jump
@@ -564,6 +594,41 @@ namespace ND100MicroCpu.Core
         }
 
         /// <summary>
+        /// The micro address the mapping PROM gives for the machine instruction in the instruction register.
+        /// </summary>
+        ushort MappedAddress()
+        {
+            int index = instruction100 >> 6;
+            if (MemoryManagement.PrivilegedAllowed) index |= 0x400;
+            return mappingProm[index];
+        }
+
+        /// <summary>
+        /// Puts a machine instruction in the instruction register.
+        /// </summary>
+        void TakeInstruction(ushort instruction)
+        {
+            instruction100 = instruction;
+            hw.cpu_regs.IR = instruction & 0x7FF;
+            hw.cpu_regs.Operand = instruction & 0x7FF;
+            storedAtP = false;
+            hw.cpu_regs.COND_AddressSelect = NextAddressSelect.Jump;
+            hw.cpu_regs.COND_StackControl = StackControl.Pop;
+            hw.cpu_regs.COND_TestObjects = (TestObjects)0; // the destination register is P
+        }
+
+        /// <summary>
+        /// Goes to the micro code of a machine instruction a debugger gives, as if it had come from memory.
+        /// </summary>
+        void EnterNd100Instruction(ushort instruction)
+        {
+            TakeInstruction(instruction);
+            mapArmed = false;
+            interruptEntry = -1;
+            hw.mic.LatchMap(MappedAddress());
+        }
+
+        /// <summary>
         /// Bit 27: takes the machine instruction from the bus, and lets the next micro instruction jump through the mapping PROM.
         /// </summary>
         void ArmMappedJump()
@@ -571,13 +636,7 @@ namespace ND100MicroCpu.Core
             mapArmed = microCode.MapJump;
             if (!mapArmed) return;
 
-            instruction100 = hw.idb.ReadWord();
-            hw.cpu_regs.IR = instruction100 & 0x7FF;
-            hw.cpu_regs.Operand = instruction100 & 0x7FF;
-            storedAtP = false;
-            hw.cpu_regs.COND_AddressSelect = NextAddressSelect.Jump;
-            hw.cpu_regs.COND_StackControl = StackControl.Pop;
-            hw.cpu_regs.COND_TestObjects = (TestObjects)0; // the destination register is P
+            TakeInstruction(hw.idb.ReadWord());
 
             interruptEntry = -1;
             if (microCode.command == Commands.CLIRQ) return;

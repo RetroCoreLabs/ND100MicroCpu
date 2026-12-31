@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Reflection.Emit;
 using System.Text;
 using System.Threading.Tasks;
@@ -337,7 +338,17 @@ namespace ND100MicroCpu.Core.Common
 
             if (logFile == null)
             {
-                logFile = new FileStream(logFilName, FileMode.Append);
+                try
+                {
+                    logFile = new FileStream(logFilName, FileMode.Append);
+                }
+                catch (IOException e) when ((e.HResult & 0xFFFF) is 32 or 33)
+                {
+                    // Another program of ours is logging to it (32 and 33: sharing and lock violation).
+                    // This one gets a file of its own, with the process number in the name.
+                    logFilName = Path.ChangeExtension(logFilName, $".{Environment.ProcessId}.txt");
+                    logFile = new FileStream(logFilName, FileMode.Append);
+                }
             }
 
 

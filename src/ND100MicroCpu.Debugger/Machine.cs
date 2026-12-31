@@ -63,6 +63,22 @@ namespace ND100MicroCpu.Debugger
         string? _coverageFile;
 
         /// <summary>
+        /// Set when a client has changed P or the memory since the last step: where the next instruction is
+        /// to be read from. The ND-100 has fetched it already and must read it again; the ND-110 and the
+        /// ND-120 read it when they start on it.
+        /// </summary>
+        public ushort? FetchFrom { get; set; }
+
+        /// <summary>
+        /// Reads the next instruction again when a client has changed something under it.
+        /// </summary>
+        public void FetchAgainWhenChanged()
+        {
+            if (FetchFrom is ushort address && cpu.IsNd100) cpu.FetchInstructionAt(address);
+            FetchFrom = null;
+        }
+
+        /// <summary>
         /// Writes the coverage file when coverage is on; does nothing otherwise.
         /// </summary>
         public void DumpCoverage()
@@ -84,14 +100,6 @@ namespace ND100MicroCpu.Debugger
         public void Initialize()
         {
 
-            // Debug logging goes to FILE (%LOCALAPPDATA%\trace\file-trace.txt via
-            // Logger.FileLog), NOT to NATS: with no broker reachable a NATS destination
-            // used to block the process inside NATS.Client connection setup on every log
-            // line (see NatsClient.connectFailed), and debugging must never depend on an
-            // external service being up.
-            Logger.SetDestination(Logger.LogDestination.File);
-            //Logger.SetLogLevel(Logger.LogLevel.Device);
-            Logger.SetLogLevel(Logger.LogLevel.Machine);
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
 
 

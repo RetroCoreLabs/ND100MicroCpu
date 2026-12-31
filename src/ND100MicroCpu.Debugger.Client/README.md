@@ -10,4 +10,5 @@ reference `ND100MicroCpu.Debugger.Contracts`, open a `GrpcChannel`, and call
 ```powershell
 # from the repository root, with ndmicrodebug already running
 dotnet run --project src\ND100MicroCpu.Debugger.Client
+dotnet run --project src\ND100MicroCpu.Debugger.Client -- --port 9001   # a server on another port
 ```

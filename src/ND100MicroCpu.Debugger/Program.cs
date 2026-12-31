@@ -7,6 +7,7 @@
 
 using System.IO.Ports;
 using ND100MicroCpu.Core;
+using Logger = ND100MicroCpu.Core.Common.Logger;
 using ND100MicroCpu.Debugger;
 using ProtoBuf.Grpc.Server;
 using static ND100MicroCpu.Core.Enums;
@@ -17,20 +18,37 @@ using static ND100MicroCpu.Core.Enums;
 // https://learn.microsoft.com/en-us/aspnet/core/grpc/code-first).
 
 // --nd110 (default) runs the RASK micro code, --nd120 runs DELILAH-L, --nd100 and --nd100cx
-// run the ND-100 cards 3033S and 3033E. --cover <file> records
-// every micro word executed by the stepped instructions into <file>. Everything else on the
+// run the ND-100 cards 3033S and 3033E. --port <n> listens on another port than 9000.
+// --cover <file> records every micro word executed by the stepped instructions into <file>. Everything else on the
 // command line goes to ASP.NET as before. Our flags are taken out first so the configuration
 // parser never sees a key with no value.
 CPUType cpuType = CPUType.ND110;
 string? coverageFile = null;
+int port = 9000;
 List<string> hostArgs = new List<string>(args.Length);
 for (int i = 0; i < args.Length; i++)
 {
     if (CPU.TryGetTypeFromArgument(args[i], out CPUType wanted)) cpuType = wanted;
     else if (string.Equals(args[i], "--cover", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) coverageFile = args[++i];
+    else if (string.Equals(args[i], "--port", StringComparison.OrdinalIgnoreCase))
+    {
+        if (i + 1 >= args.Length || !int.TryParse(args[++i], out port) || port is < 1 or > 65535)
+        {
+            Console.Error.WriteLine("--port needs a number from 1 to 65535.");
+            return 1;
+        }
+    }
     else hostArgs.Add(args[i]);
 }
 args = hostArgs.ToArray();
+
+// Debug logging goes to FILE (%LOCALAPPDATA%\trace\file-trace.txt via
+// Logger.FileLog), NOT to NATS: with no broker reachable a NATS destination
+// used to block the process inside NATS.Client connection setup on every log
+// line (see NatsClient.connectFailed), and debugging must never depend on an
+// external service being up.
+Logger.SetDestination(Logger.LogDestination.File);
+Logger.SetLogLevel(Logger.LogLevel.Machine);
 
 Machine machine = new Machine(cpuType);
 machine.cpu.DisableInternalRTC();
@@ -45,8 +63,6 @@ if (coverageFile is not null)
     machine.CoverageFile = coverageFile;
     Console.WriteLine($"Micro code coverage goes to {coverageFile}");
 }
-
-const int port = 9000;
 
 // OpCom is the OPTIONAL serial link to a REAL ND-110/CX (toggled at runtime with F1/F2).
 // It must never gate the emulated path: DebuggerService.IsOpcom defaults to false, so with
@@ -142,3 +158,4 @@ Task keyboardInputTask = Task.Run(() =>
 });
 
 await app.RunAsync();
+return 0;

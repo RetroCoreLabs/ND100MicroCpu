@@ -145,16 +145,18 @@ namespace ND100MicroCpu.Core.Tests.FloatingPoint
         [Test]
         public void TEST_FMU()
         {
-
-
-            // Setup memory
+            // 3 * 5 = 15 in the 32 bit format
             ushort P = (ushort)Utils.Oct2Int("100");
-            ushort opcode = (ushort)Utils.Oct2Int("100001"); // "FAD", "FAD *1");
+            ushort opcode = (ushort)Utils.Oct2Int("110001"); // "FMU", "FMU *1");
             cpu.memory.WritePhysicalMemory(P, opcode);
+            cpu.memory.WritePhysicalMemory(P + 1, (ushort)Utils.Oct2Int("040320")); // 5
+            cpu.memory.WritePhysicalMemory(P + 2, 0);
 
             // Setup registers
             cpu.WriteALURegister(Enums.RegisterEnum.P, P);
-            cpu.WriteALURegister(Enums.RegisterEnum.A, 0xBEEF); // set som random value to A register                                   
+            cpu.WriteALURegister(Enums.RegisterEnum.T, 0);
+            cpu.WriteALURegister(Enums.RegisterEnum.A, (ushort)Utils.Oct2Int("040240")); // 3
+            cpu.WriteALURegister(Enums.RegisterEnum.D, 0);
             Utils.Log("Setup done", true);
 
             // Execute
@@ -163,12 +165,8 @@ namespace ND100MicroCpu.Core.Tests.FloatingPoint
             // Validate
             Assert.That(cpu.ReadALURegister(Enums.RegisterEnum.P), Is.EqualTo(P + 1), "P after ExecuteMacroInstruction");
             Assert.That(newP, Is.EqualTo(P + 1), "Return value from ExecuteMacroInstruction");
-            Assert.That(cpu.ReadALURegister(Enums.RegisterEnum.A), Is.EqualTo(0xBEEF), "A after ExecuteMacroInstruction");
-
-            Assert.Pass();
-
-
-            Assert.Pass();
+            Assert.That(cpu.ReadALURegister(Enums.RegisterEnum.A), Is.EqualTo(Utils.Oct2Int("040470")), "A after ExecuteMacroInstruction"); // 15
+            Assert.That(cpu.ReadALURegister(Enums.RegisterEnum.D), Is.EqualTo(0), "D after ExecuteMacroInstruction");
         }
 
         [Test]

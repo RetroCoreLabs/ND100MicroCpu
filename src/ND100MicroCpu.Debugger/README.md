@@ -19,9 +19,14 @@ dotnet run --project src\ND100MicroCpu.Debugger -- --nd100 # ND-100, card 3033S 
 ```
 
 The server boots the CPU through its self-test with INSTRUCTION-B loaded, then listens for gRPC
-on port 9000 (HTTP/2). `--nd100`, `--nd100cx`, `--nd110` and `--nd120` pick the CPU and with it the micro code; a
+on port 9000 (HTTP/2); `--port <n>` picks another port. `--nd100`, `--nd100cx`, `--nd110` and `--nd120` pick the CPU and with it the micro code; a
 comparison run against both tells whether an instruction behaves the same on the two machines.
 The ND-120 boot takes longer because its self-test runs the full master-clear wait.
+
+The ND-100 fetches the next instruction before the current one is done. The server hides that: `Step`
+returns the address of the instruction that runs next, as on the other CPUs, and an instruction that a client
+changed with `Sync`, `WriteMemory` or `ClearMemory` is fetched again. The memory trace shows what the bus did,
+so on the ND-100 the last read in it is the fetch of the next instruction.
 
 `--cover <file>` records micro code coverage: after every `Step` the file is rewritten with the
 control store address (octal, one per line) of every micro word the stepped instructions have

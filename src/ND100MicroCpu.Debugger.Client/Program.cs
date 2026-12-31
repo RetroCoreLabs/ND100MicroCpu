@@ -17,7 +17,15 @@ internal class Program
 {
     private static int Main(string[] args)
     {
-        using var channel = GrpcChannel.ForAddress("http://localhost:9000");
+        int port = 9000;
+        if (args.Length == 2 && args[0] == "--port" && int.TryParse(args[1], out int wanted)) port = wanted;
+        else if (args.Length != 0)
+        {
+            Console.Error.WriteLine("Usage: ndmicrodebug-client [--port <n>]");
+            return 1;
+        }
+
+        using var channel = GrpcChannel.ForAddress($"http://localhost:{port}");
         var client = channel.CreateGrpcService<IDebuggerService>();
 
         var reply = client.Step(
@@ -26,8 +34,11 @@ internal class Program
         Console.WriteLine($"Ran: {reply.Steps}");
         Console.WriteLine($"P is: {reply.P}");
 
-        Console.WriteLine("Press any key to exit...");
-        Console.ReadKey();
+        if (!Console.IsInputRedirected)
+        {
+            Console.WriteLine("Press any key to exit...");
+            Console.ReadKey();
+        }
 
         return 0;
     }

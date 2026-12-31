@@ -391,10 +391,6 @@ namespace ND100MicroCpu.Web.Services
                         for (int i = 0; i < TICKS_BETWEEN_CLOCK_CHECKS; i++) _cpu.TickCpu();
                         _totalTicks += TICKS_BETWEEN_CLOCK_CHECKS;
 
-                        // At OPCOM once self-test completed and reached a macro FETCH.
-                        if (!_reachedOpcomSincePower && _cpu.hw.mac.FETCH)
-                            _reachedOpcomSincePower = true;
-
                         // Fire a queued boot once OPCOM is ready (type the load command).
                         if (_bootPending && _reachedOpcomSincePower)
                         {
@@ -498,6 +494,10 @@ namespace ND100MicroCpu.Web.Services
 
         private void Uart_OnTextOutput(char out_char)
         {
+            // The prompt says that the self-test is done and OPCOM listens. It means the same on every CPU; the
+            // FETCH flag does not: on the ND-100 it is up for one micro instruction at a time.
+            if (out_char == '#') _reachedOpcomSincePower = true;
+
             byte b = (byte)out_char;
             //if ((b >= 31) || (b == 13) || (b == 10)) // filter none printable
             {
