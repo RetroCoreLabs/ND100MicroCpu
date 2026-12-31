@@ -95,13 +95,10 @@ jobs:
           path: ${{ runner.temp }}/web/wwwroot
           retention-days: 1
 
-  deploy:
-    name: Deploy to GitHub Pages
+  site:
+    name: Put the site together
     needs: [build, emulator]
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Fetch the documentation
         uses: actions/download-artifact@v8
@@ -120,6 +117,15 @@ jobs:
         with:
           path: site
 
+  # A job of its own: GitHub lists an uploaded artifact a moment late, and a deploy in the next step does not find it.
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: site
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5
