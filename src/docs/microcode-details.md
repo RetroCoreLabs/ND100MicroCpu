@@ -146,6 +146,25 @@ Sixteen trap vectors lead to micro addresses 0-17 octal. Vectors 0-15 octal, for
 protect violation, are taken at once. Vector 16, the panel and the 20 ms clock, and vector 17, an
 interrupt to a higher program level, wait until the current machine instruction has ended.
 
+### Paging traps of the ND-110 and ND-120
+
+Every memory access of a program goes through a page table entry, and the trap circuit looks at the permits, the ring and
+the two history bits of the entry. When something is wrong the access is broken off: a read leaves DBR as it was, a write
+does not reach the memory, and the next micro instruction comes from one of these vectors.
+
+| Vector | Reason | What the micro code does |
+|---|---|---|
+| 1 | page fault: no read, write or fetch permit at all | copies PGS, corrects P, internal interrupt 3 on level 14 |
+| 2 | protect violation: the permit is missing, or the page has a higher ring | the same with internal interrupt 2 |
+| 5 | first write to a page | sets WIP and PGU in the entry (the ND-120 also the read permit), runs the instruction again |
+| 4 | first use of a page | sets PGU, runs the instruction again |
+| 3 | instruction fetched from a page with a lower ring | lowers the ring in PCR, runs the instruction again |
+
+When several apply, the first in the table wins. The address word of an indirect reference may be read with a read permit or
+a fetch permit. The register PGS holds the page table and page number of the last access, bit 15 for an instruction
+fetch and bit 14 when a permit was missing. A program finds P one past the instruction for a data access, and at the
+instruction itself for a fetch.
+
 The interrupt controller is two Am2914 chips, modelled with their own instruction set, which the micro code
 reaches with the command `EPIC`.
 

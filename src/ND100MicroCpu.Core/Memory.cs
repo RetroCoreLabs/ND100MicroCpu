@@ -21,10 +21,10 @@ namespace ND100MicroCpu.Core
     /// Selects the MMU translation strategy in Memory.MapVirtualToPhysical:
     ///   Legacy      - resolve on the fly every access (walk the shadow-RAM page table + protection).
     ///   Tlb         - lazy software TLB: cache resolved translations, O(1) epoch invalidation.
-    ///   ResidentMap - lean on-the-fly read of the shadow-RAM page table (which IS the flat resident
-    ///                 map), with the PGU/WIP "already set?" check inlined to skip the setter call on
-    ///                 repeat accesses. No cache, no allocation. Mirrors the ND-120 hardware idea that
-    ///                 the page table itself is the resident map; expected ~= Legacy in software.
+    ///   ResidentMap - on-the-fly read of the shadow-RAM page table (which IS the flat resident
+    ///                 map). No cache, no allocation. Mirrors the ND-120 hardware idea that the page
+    ///                 table itself is the resident map. The micro code sets the PGU and WIP bits, so
+    ///                 this is the same work as Legacy.
     /// </summary>
     public enum MmuMode
     {
@@ -425,7 +425,7 @@ namespace ND100MicroCpu.Core
         //
         // The cache is 100% transparent - it only ever returns what the slow path
         // would have returned, and it always falls through to the slow path for any
-        // access that could fault or has a not-yet-performed side effect (PGU/WIP).
+        // access that could trap (page fault, protect violation, PGU, WIP, ring down).
         //
         // KEY:  (pt selector, VPN). VPN is 6 bits (64 pages); pt is Standard/Alternative.
         //       => 128 entries, direct-mapped (index = pt*64 + VPN). The 0-15 page-table
@@ -446,16 +446,16 @@ namespace ND100MicroCpu.Core
         //      (WritePhysicalMemory -> pagingTables.Write) bumps tlbEpoch.
         //   3) Master clear resets STS/PCR, so (1) flushes it; FlushTLB() is also exposed.
         //
-        // writeCapable: a translation cached from a READ/FETCH has NOT had WIP set. A
-        // WRITE to such a page must still run the slow path once so SetPageWritten (WIP)
-        // happens; we mark writeCapable only when the caching access was a WRITE. Thus a
-        // WRITE only hits the cache once WIP is already set. PGU is set by both read and
-        // write on the slow path before the entry is populated, so it is never skipped.
+        // permitted: one bit for each kind of access (1 << AccessMode) that has gone through
+        // the trap circuit without a trap. An access of a kind that is not marked runs the slow
+        // path, so a cached page never hides a trap (a write to a page that so far is only read
+        // still finds WIP = 0 and traps).
         private struct TlbEntry
         {
             public uint epoch;        // must equal tlbEpoch for the entry to be valid
             public uint physBase;     // PPN << 10 (physical page base, OR with DIP for full address)
-            public bool writeCapable; // true => WIP already set, WRITE may use the cached translation
+            public uint permitted;    // bit (1 << AccessMode) set => this kind of access does not trap
+            public ushort status;     // PGS for the page, without the fetch and violation bits
         }
 
         // MMU translation strategy (per-instance so each CPU can choose independently and a
@@ -517,53 +517,17 @@ namespace ND100MicroCpu.Core
             }
         }
 
-        // ResidentMap translation: the shadow-RAM page table IS the flat resident map, so resolve
-        // the mapping on the fly with a single PTE read - no cache, no allocation. Behaviour is
-        // identical to the Legacy walk (same ring trap, same PGU/WIP side effects, same out-of-range
-        // return); the only "lean" difference is that the PGU/WIP "already set?" test is inlined so
-        // we skip the SetPageUsed/SetPageWritten CALL on the hot path where the bits are already set.
-        private uint ResidentTranslate(PageTable pt, ushort pcr, byte ring, uint VPN, uint DIP, AccessMode am)
-        {
-            DerivePageTable(pt, pcr, out byte pageTable, out PageTableMode ptm);
-
-            bool sexi = cpu.hw.alu.STS_SEXI;                         // PTE width + PPN width depend on SEXI
-            uint pte = pagingTables.GetPageTableEntry(pageTable, VPN, sexi, ptm);
-
-            // Ring protection: current ring must be >= the page's ring, else MPV trap (matches Legacy).
-            byte pageTableRing = (byte)((pte >> 25) & 0x03);
-            if (!(ring >= pageTableRing))
-            {
-                cpu.hw.SetTrap(2); // Protect violation
-                return 0;
-            }
-
-            // Physical page number: 14 bits in extended (SEXI) mode, 9 bits in normal mode.
-            ushort PPN = sexi ? (ushort)(pte & 0x3FFF) : (ushort)(pte & 0x1FF);
-            uint physicalAddress = ((uint)PPN << 10) | (uint)DIP;
-            if (physicalAddress > Memory.MemorySize)
-                return 0; // out of range (matches Legacy)
-
-            // PGU/WIP one-shot side effects. Inline the "already set?" bit test (PGU=bit27,
-            // WIP=bit28 in the 32-bit PTE) so repeat accesses skip the setter call entirely.
-            const uint PGU_FLAG = 1u << 27;
-            const uint WIP_FLAG = 1u << 28;
-            if ((pte & PGU_FLAG) == 0)
-                pte = pagingTables.SetPageUsed(pageTable, VPN, sexi, ptm, pte);
-            if (am == AccessMode.WRITE && (pte & WIP_FLAG) == 0)
-                pagingTables.SetPageWritten(pageTable, VPN, sexi, ptm, pte);
-
-            return physicalAddress;
-        }
-
-
         #region Virtual mem
+
+        private const ushort PgsFetch = 1 << 15;
+        private const ushort PgsViolation = 1 << 14;
 
 
         /// <summary>
         /// Map a 16 bit virtual address to a 16, 19 or 24 bit physical address depending on configuration.
         /// Also does memory protection
         /// </summary>
-        /// <param name="virtualAddress">A 6 bit virtual address</param>
+        /// <param name="virtualAddress">A 16 bit virtual address</param>
         /// <param name="am">
         /// What the access is for; checked against the page protection bits.
         /// </param>
@@ -571,9 +535,34 @@ namespace ND100MicroCpu.Core
         /// Selects address mapping.
         /// </param>
         /// <returns>
-        /// Up to 24-bit physical address, or -1 on error.
+        /// Up to 24-bit physical address, or 0 when the access traps.
         /// </returns>
         public uint MapVirtualToPhysical(uint virtualAddress, AccessMode am = AccessMode.READ, PageTable pt = PageTable.StandardPageTable)
+        {
+            TryTranslate(virtualAddress, am, pt, out uint physicalAddress);
+            return physicalAddress;
+        }
+
+        /// <summary>
+        /// Takes an access of the running program through the page tables. An access that traps sets the trap vector and
+        /// must not be carried out.
+        /// </summary>
+        /// <param name="virtualAddress">
+        /// A 16 bit virtual address.
+        /// </param>
+        /// <param name="am">
+        /// What the access is for; checked against the page protection bits.
+        /// </param>
+        /// <param name="pt">
+        /// Selects the normal or the alternative page table.
+        /// </param>
+        /// <param name="physicalAddress">
+        /// Up to 24-bit physical address, or 0 when the access traps.
+        /// </param>
+        /// <returns>
+        /// True when the access goes through, false when it traps.
+        /// </returns>
+        internal bool TryTranslate(uint virtualAddress, AccessMode am, PageTable pt, out uint physicalAddress)
         {
             // Update HW reference
 
@@ -581,7 +570,6 @@ namespace ND100MicroCpu.Core
             cpu.hw.cpu_regs.lastPT = pt;
 
             virtualAddress = virtualAddress & 0xFFFF; // Make sure its no more than 16-bits
-            byte pageTable = 0;
 
             // Read PCR for the current level and calculate the ring we are executing the code under.
             ushort pcr = cpu.hw.cpu_regs.PCR; // Read out the Page Control Register for the current level
@@ -591,7 +579,8 @@ namespace ND100MicroCpu.Core
             // Ring 3 is the most powerfull, and for Ring 3 RAM will always be in the shadow of PageTable RAM
             if ((ring == 3) && (IsAddressShadowMemory(virtualAddress, false)))
             {
-                return virtualAddress; // Read/WritePhysical will handle the actual access to shadow memory
+                physicalAddress = virtualAddress; // Read/WritePhysical will handle the actual access to shadow memory
+                return true;
             }
 
             /*
@@ -618,7 +607,10 @@ namespace ND100MicroCpu.Core
 
             // If memory management is not enabled, don't use mapping (physical = virtual)
             if (!cpu.hw.alu.STS_PONI)
-                return (uint)(virtualAddress & 0xFFFF);
+            {
+                physicalAddress = virtualAddress;
+                return true;
+            }
 
 
             // Calculate VPN and DIP
@@ -641,148 +633,59 @@ namespace ND100MicroCpu.Core
             // Direct-mapped index: one slot per (pt, VPN).
             int tlbIndex = (pt == PageTable.AlternativePageTable ? 64 : 0) + (int)VPN;
             ref TlbEntry tlbHit = ref tlb[tlbIndex];
-            if (mode == MmuMode.Tlb && tlbHit.epoch == tlbEpoch && (am != AccessMode.WRITE || tlbHit.writeCapable))
+            bool cached = mode == MmuMode.Tlb && tlbHit.epoch == tlbEpoch;
+            uint kind = 1u << (int)am;
+            bool fetch = am is AccessMode.FETCH or AccessMode.READ_FETCH;
+            if (cached && (tlbHit.permitted & kind) != 0)
             {
-                // Cache hit: PGU was already set when this entry was populated (slow path),
-                // and for WRITEs writeCapable guarantees WIP is already set - so no page-table
-                // side effect is pending. Return the same physical address the slow path would.
-                // (lastPT was already updated at function entry.)
-                return tlbHit.physBase | DIP;
+                // Cache hit: this kind of access to this page has been through the trap circuit without a trap, and
+                // nothing has changed since. (lastPT was already updated at function entry.)
+                cpu.hw.cpu_regs.PGS = fetch ? (ushort)(tlbHit.status | PgsFetch) : tlbHit.status;
+                physicalAddress = tlbHit.physBase | DIP;
+                return true;
             }
 
-            // ---- ResidentMap: lean on-the-fly read (no cache) ---------------------------
-            // The shadow-RAM page table IS the flat resident map; resolve directly on the fly.
-            if (mode == MmuMode.ResidentMap)
-                return ResidentTranslate(pt, pcr, ring, VPN, DIP, am);
-
-            // ---- Legacy path (and Tlb miss): full walk ---------------------------------
-            DerivePageTable(pt, pcr, out pageTable, out PageTableMode ptm);
+            // ---- Legacy and ResidentMap (and Tlb miss): read the page table entry ----------
+            // The shadow-RAM page table IS the flat resident map. Since the "page used" and "written in page" bits are
+            // set by the micro code and not here, there is nothing left that ResidentMap could skip.
+            DerivePageTable(pt, pcr, out byte pageTable, out PageTableMode ptm);
 
             // Find the PageTableEntry, PTe (16-bit PTE when SEXI is clear, 32-bit when set)
             uint pageTableEntry = pagingTables.GetPageTableEntry(pageTable, VPN, cpu.hw.alu.STS_SEXI, ptm);
 
-            //// Check for page protection
-            //if (!checkPageProtection(VPN, pageTable, pageTableEntry, pt, am, virtualAddress))
-            //{
-            //    // We should never get here, but added a return statement anyway! (Will end up here if interrupts are disabled?)
-            //    return -1;
-            //}
+            // Every translated access loads PGS, bits 11-0 with address lines 21-10. With 16 page tables lines 19 and 18
+            // carry the page table number inverted (CGA_MAC_LA1025.v, ILA19 and ILA18), and the micro code
+            // turns them again: "THESE TWO BITS MUST BE INVERTED TO MATCH THE PT LAYOUT" (CS 003101).
+            uint table = ptm == PageTableMode.Sixteen ? pageTable ^ 0x0Cu : pageTable;
+            ushort status = (ushort)((table << 6) | VPN);
 
+            int vector = PagingTrap.Vector(pageTableEntry, ring, am, out bool permitViolation);
+            cpu.hw.cpu_regs.PGS = (ushort)(status | (fetch ? PgsFetch : 0) | (permitViolation ? PgsViolation : 0));
 
-            byte pageTableRing = (byte)((pageTableEntry >> 25) & 0x03);
-
-            //if ((pageTableRing != ring) && (am == AccessMode.FETCH))
-            //	Debug.WriteLine("woot");
-
-            // Degrade ?
-            // If a program in ring 3 executes instructions assigned to rings 0,1 or 2, its ring number is reduced accordingly.
-            // Such accessess are detected by hardware which automatically changes the ring number in the PCR register for the current program level.
-            // NB! This degrading only occurs when lower ring instruction codes are executed, but not when data is accessed
-#if _DEGRADE_
-			if (((am == AccessMode.FETCH) || (am == AccessMode.READ_FETCH)) && (pageTableRing < ring) && (ring == 3)) // ?? => && (regs.PIL!=0))
-			{
-
-				if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
-					Logger.Log($"[{regs.PIL}] Ring Downgrade Trap. From  Ring={ring} to PT-Ring={pageTableRing} Accessmode ={am} PGS={Numeric.Num2Str(regs.PGS)} PageTable={pageTable} VPN={VPN} PageTableEntry=0x{pageTableEntry:X8}", Logger.LogLevel.CPU);
-
-				// Degrade!
-				ring = pageTableRing;
-
-				regs.PCR[regs.PIL] = (ushort)(regs.PCR[regs.PIL] & 0xFFFC); // Clear ring bits in PCR		
-				regs.PCR[regs.PIL] = (ushort)(regs.PCR[regs.PIL] | ring); // Set bit 0-1 in PCR to the current ring level
-			}
-#endif
-
-
-
-            #region Ring Protection Check
-            // Check for Ring Protection
-            // INFO: For the ND CPU Ring 3 is most powerfull, ring 0 least powerfull.
-            // If the current level has a "ring level" that is smaller than the ring level on the page, generate a fault
-            //
-            // The ring bits of the appropriate PCR are compared with the ring bits of the appropriate page table entry.
-            // The PCR ring bits should always be greater than or equal to the PT ring bits. If not, an internal interrupt (MPV) will be generated.
-            if (!(ring >= pageTableRing))
+            if (vector != PagingTrap.None)
             {
-
                 if (Logger.IsLogEnabled(Logger.LogLevel.Device))
-                    Logger.Log($" Ring Protection Violation. Ring={ring} PTRing={pageTableRing} Accessmode={am}  PT={pageTable} VPN={VPN} PTe=0x{pageTableEntry:X8}", Logger.LogLevel.Device);
+                    Logger.Log($"Paging trap {vector}. Ring={ring} Accessmode={am} PT={pageTable} VPN={VPN} PTe=0x{pageTableEntry:X8}", Logger.LogLevel.Device);
 
-                cpu.hw.SetTrap(2); // Protect violation
-
-                return 0;
-            }
-            #endregion Ring Protection Check
-
-
-
-            // Map to physical page			
-            ushort PPN = 0;
-            if (cpu.hw.alu.STS_SEXI)
-            {
-                // Use lower 14-bit
-                PPN = (ushort)(pageTableEntry & 0x3FFF);
-            }
-            else
-            {
-                // "normal" mode, use only the lower 9-bits
-                PPN = (ushort)(pageTableEntry & 0x1FF);
+                cpu.hw.cpu_regs.CFETCH = fetch;
+                cpu.hw.SetTrap(vector);
+                physicalAddress = 0;
+                return false;
             }
 
-            // Calculate physical address
-            uint physicalAddress = ((uint)PPN << 10) | (uint)DIP;
+            // Map to physical page: the lower 14 bits in extended mode, the lower 9 bits in "normal" mode.
+            uint PPN = pageTableEntry & (cpu.hw.alu.STS_SEXI ? 0x3FFFu : 0x1FFu);
 
-            bool outOfRange = false;
+            // Calculate physical address. The bus answers for an address where there is no memory.
+            physicalAddress = (PPN << 10) | DIP;
 
-
-            if (physicalAddress > Memory.MemorySize)
+            // Populate the software TLB (Tlb mode only; Legacy must not touch the cache).
+            if (mode == MmuMode.Tlb)
             {
-                //Debug.Assert(false); // Should be impossible, there must be something wrong with the content in the pageing tables
-                outOfRange = true;
-            }
-
-
-            if (outOfRange)
-            {
-
-                //cpu.hw.SetTrap(1); // page fault
-                //UpdatePGS(pageTable, VPN, am);
-
-                //if (Logger.IsLogEnabled(Logger.LogLevel.Device))
-                //    Logger.Log($"[{regs.PIL}] Memory out of range. Ring={ring} PTRing={pageTableRing} Accessmode ={am} PGS={Numeric.Num2Str(regs.PGS)} PageTable={pageTable} PageTableAddress={Numeric.Num2Str(VPN)} PageTableEntry=0x{pageTableEntry:X8}", Logger.LogLevel.Device);
-
-                //int PES = (ushort)(physicalAddress & 0xFFFF); // Lower 16 bits of physical memory
-                //int PEA = (ushort)(physicalAddress >> 16 & 0xFF); // Upper 8 bits of physical memory
-
-                //Set and LOCK regs
-                //regs.SetPES((ushort)PES);
-                //regs.SetPEA((ushort)PEA);
-
-                //InternalInterruptLvl14(1 << 9, regs.PC, physicalAddress); //Interrupt Level 9=MOR (Memory out of range)
-                // We should never get here, but added a return statement anyway! (Will end up here if interrupts are disabled?)
-                return 0;
-            }
-            else
-            {
-                // Mark page used
-                pageTableEntry = pagingTables.SetPageUsed(pageTable, VPN, cpu.hw.alu.STS_SEXI, ptm, pageTableEntry);
-                if (am == AccessMode.WRITE)
-                {
-                    // Mark page as "written to" (so SINTRAN knows it need to store it to disk before removing page from memory)
-                    pageTableEntry = pagingTables.SetPageWritten(pageTable, VPN, cpu.hw.alu.STS_SEXI, ptm, pageTableEntry);
-                }
-
-                // Populate the software TLB with this successful, in-range translation (Tlb
-                // mode only; Legacy must not touch the cache). PGU (and, for a WRITE, WIP) have
-                // now been set, so subsequent same-page accesses can skip the walk. writeCapable
-                // is true only when this access was a WRITE (WIP just set); a page first touched
-                // by READ stays writeCapable=false so a later WRITE re-runs the slow path once.
-                if (mode == MmuMode.Tlb)
-                {
-                    tlbHit.epoch = tlbEpoch;
-                    tlbHit.physBase = (uint)(PPN << 10);
-                    tlbHit.writeCapable = (am == AccessMode.WRITE);
-                }
+                tlbHit.permitted = cached ? tlbHit.permitted | kind : kind;
+                tlbHit.epoch = tlbEpoch;
+                tlbHit.physBase = PPN << 10;
+                tlbHit.status = status;
             }
 
 #if _later_eccr_
@@ -861,8 +764,7 @@ namespace ND100MicroCpu.Core
 #endif
 
 
-            // Return physical address
-            return physicalAddress;
+            return true;
         }
 
 

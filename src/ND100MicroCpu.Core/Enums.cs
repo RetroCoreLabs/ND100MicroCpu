@@ -1158,7 +1158,11 @@ namespace ND100MicroCpu.Core
             /// <summary>
             /// A read that is also an instruction fetch.
             /// </summary>
-            READ_FETCH = READ + FETCH
+            READ_FETCH = READ + FETCH,
+            /// <summary>
+            /// A read of the address word of an indirect memory reference.
+            /// </summary>
+            INDIRECT = 5
         }
 
 

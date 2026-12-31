@@ -44,6 +44,9 @@ namespace ND100MicroCpu.Core.Tests.NDCPU
 
             ushort expected = 0;
 
+            // STS is all ones below, so the paging is on with 32 bit page table entries: the instruction needs a page.
+            cpu.memory.pagingTables.Write(0xFE00, 0xF800, true); // page 0, all permits, used and written
+            cpu.memory.pagingTables.Write(0xFE01, 0, true);
 
             // BSET should according to doc only work on low 8 bits..
             for (int i = 0; i <= 7; i++)

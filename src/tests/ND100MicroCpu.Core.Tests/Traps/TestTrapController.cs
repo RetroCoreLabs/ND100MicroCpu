@@ -61,7 +61,7 @@ namespace ND100MicroCpu.Core.Tests.Traps
         {
             CPU cpu = CreateCpu(cpuType);
 
-            cpu.hw.SetArithmeticOverflowTrap();                     // 0x05
+            cpu.hw.SetWrittenInPageTrap();                     // 0x05
             cpu.hw.SetPageFaultTrap();                              // 0x01
             Assert.That(cpu.hw.GetTrapVector(),
                 Is.EqualTo(ND100MicroCpu.Core.TrapController.TrapVectors.PAGE_FAULT),
@@ -69,9 +69,9 @@ namespace ND100MicroCpu.Core.Tests.Traps
 
             cpu.hw.ClearTrapVector(ND100MicroCpu.Core.TrapController.TrapVectors.PAGE_FAULT);
             Assert.That(cpu.hw.GetTrapVector(),
-                Is.EqualTo(ND100MicroCpu.Core.TrapController.TrapVectors.ARITHMETIC_OVERFLOW),
+                Is.EqualTo(ND100MicroCpu.Core.TrapController.TrapVectors.WRITTEN_IN_PAGE),
                 $"{cpuType}: remaining trap surfaces after the higher-priority one clears");
-            cpu.hw.ClearTrapVector(ND100MicroCpu.Core.TrapController.TrapVectors.ARITHMETIC_OVERFLOW);
+            cpu.hw.ClearTrapVector(ND100MicroCpu.Core.TrapController.TrapVectors.WRITTEN_IN_PAGE);
         }
 
         /// <summary>

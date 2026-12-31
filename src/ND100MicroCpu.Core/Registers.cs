@@ -119,9 +119,17 @@ namespace ND100MicroCpu.Core
 
 
         /// <summary>
-        /// PGS - Paging Status Extended (from Memory Management i assume). A copy will be stored in RegisterFile(10,13) 
+        /// PGS - Paging Status. Loaded by every access that goes through a page table: bit 15 = instruction fetch,
+        /// bit 14 = permit violation, bits 11-6 = page table, bits 5-0 = virtual page number. The micro code stores a
+        /// copy in RegisterFile(10,13) on a page fault or protect violation.
         /// </summary>
         public ushort PGS { get; set; }
+
+        /// <summary>
+        /// True when the last access that trapped was the fetch of an instruction. The micro code tests it to know
+        /// if P has to be corrected.
+        /// </summary>
+        public bool CFETCH { get; set; }
 
         /// <summary>
         /// Cache Status
@@ -224,6 +232,7 @@ namespace ND100MicroCpu.Core
 
             lastEA = 0;
             lastPT = PageTable.StandardPageTable;
+            CFETCH = false;
 
             P_was_updated = P_was_updated_last_cycle = false;
         }

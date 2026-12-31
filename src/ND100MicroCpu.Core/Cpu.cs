@@ -483,7 +483,8 @@ namespace ND100MicroCpu.Core
         #endregion Binary-load boot facade (NDBus Phase 3/4)
 
 
-        static int lastAddress = 0;
+        // Of this CPU alone: the master clear test in TickCpu goes wrong when another CPU changes it.
+        private int lastAddress;
 
 
         #region PUBLIC API FOR CPU
@@ -946,9 +947,19 @@ namespace ND100MicroCpu.Core
             // The P register points to the next machine instruction.
             //hw.mac.mac_address = hw.alu.ReadRegister((ushort)RegisterEnum.P);
 
-            if (memory.ValidAddress(hw.mac.mac_address))
+            if (!memory.TryTranslate(hw.mac.mac_address, AccessMode.FETCH, PageTable.StandardPageTable, out uint physicalAddress))
             {
-                ushort opcode = memory.ReadPhysicalMemory(hw.mac.mac_address);
+                // The fetch is broken off and the micro code continues at the trap vector. P has counted, as in every
+                // fetch; the trap routines step it back.
+                hw.mac.fetch_address = hw.mac.mac_address;
+                hw.mac.CalculateNextMacAddress();
+                hw.alu.WriteRegister((ushort)RegisterEnum.P, hw.mac.mac_address);
+                hw.mac.FETCH = false;
+                return;
+            }
+
+            {
+                ushort opcode = BusRead(physicalAddress, status: PesFetch);
                 hw.mac.fetch_address = hw.mac.mac_address; // Store the FETCH address for later calculations
 
                 // Hot path (every instruction fetch): guard the interpolation so it costs nothing
@@ -979,10 +990,6 @@ namespace ND100MicroCpu.Core
                 hw.mac.CalculateNextMacAddress();
                 hw.alu.WriteRegister((ushort)RegisterEnum.P, hw.mac.mac_address);
                 Fetch(opcode);
-            }
-            else
-            {
-                // TODO: Set Out of memory TRAP
             }
         }
 
@@ -1396,24 +1403,10 @@ namespace ND100MicroCpu.Core
                     // indicates whether the last memory access was a fetch of new instruction.
                     // Used to generate correct P in case of page fault.
 
-                    test_result = false;
-
-                    // Checked CPU schematics on DELILHA CGA_DCD sheet 5 of 10 (page 69 in PDF) 
-                    // COMM.MIS
-                    // 22.2 (MAP)
-                    // 23 CJMP
-                    // 24 CNEXT
-                    // 25 CNEXT
-                    // 26 JMP
-                    // 27 JMP, SPARE, CONTINUE
-                    if (
-                        ((microCode.command == Commands.Command22) && (microCode.MIS == 2)) ||
-                        (microCode.command == Commands.CJMP) ||
-                        (microCode.command == Commands.CNEXT_24) ||
-                        (microCode.command == Commands.CNEXT_25) ||
-                        (microCode.command == Commands.JMP_26) ||
-                        (microCode.command == Commands.JMP_27)
-                        ) test_result = true;
+                    // The flip-flop CFETCH takes over the fetch signal when an access is broken off and holds it
+                    // until the next time (DELILAH CGA_DCD sheet 5 of 10, page 69 in the PDF; MEMORY_90 and
+                    // CFETCH_FF in CGA_DCD.v). The trap routines test it several micro instructions later.
+                    test_result = hw.cpu_regs.CFETCH;
 
                     Utils.Log($"!!!Test[{testObject}= {test_result}");
                     break;
@@ -1857,13 +1850,20 @@ namespace ND100MicroCpu.Core
                             Utils.Log($"IREAD,PT"); // Indirect Read as PT-MODE
                             memory.IndirectReadType = IndirectRead.PT;
 
-                            //hw.cpu_regs.DBR = memory.ReadIndirect(hw.idb.ReadWord() + mriDisplacement); // Memory access stores result in DBR
+                            // The address word at (P) + disp goes to DBR, where the next micro instruction (AREAD,I
+                            // AWRITE,I JMP,I and the post-indexed ones) takes it. The PT and APT forms also select
+                            // P or B (CGA_MAC_DECODE.v in the nd-120 repository, output PB).
+                            hw.cpu_regs.lastEA = CalcEA(AdressingMode.RelativeAdressing, mriDisplacement);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.INDIRECT, PageTable.StandardPageTable);
                             break;
 
                         case 1:
                             Utils.Log($"IREAD,APT"); // Indirect read as APT-MODE
                             memory.IndirectReadType = IndirectRead.APT;
-                            //hw.cpu_regs.DBR = memory.ReadIndirect(hw.idb.ReadWord()); // Memory access stores result in DBR
+
+                            // The address word at (B) + disp
+                            hw.cpu_regs.lastEA = CalcEA(AdressingMode.BrelativeAddressing, mriDisplacement);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.INDIRECT, PageTable.AlternativePageTable);
                             break;
 
                         case 2: // MAP
@@ -2216,8 +2216,7 @@ namespace ND100MicroCpu.Core
                             Utils.Log($"AREAD,*"); // Adressingmode 0 - EA = (P) + displacement
 
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.RelativeAdressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
 
 
                             break;
@@ -2227,8 +2226,7 @@ namespace ND100MicroCpu.Core
                             Utils.Log($"AREAD,B"); // AddressingMode  1 => EA = (B) + displacement 
 
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.BrelativeAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
 
 
                             break;
@@ -2249,8 +2247,7 @@ namespace ND100MicroCpu.Core
                             }
 
 
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
 
                             break;
 
@@ -2258,8 +2255,7 @@ namespace ND100MicroCpu.Core
                             // AREAD,X
                             Utils.Log($"AREAD,X"); // Adressingmode 4 => EA =  (X) + displacement    
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.XrelativeAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
 
                             break;
                     }
@@ -2273,8 +2269,7 @@ namespace ND100MicroCpu.Core
 
                             // Adressingmode 5 => EA =  (B) + (X) + displacement    // B indexed addressing
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.BrelativeIndexedAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
 
                             break;
 
@@ -2289,8 +2284,7 @@ namespace ND100MicroCpu.Core
                             else
                                 hw.cpu_regs.lastEA = CalcEA(AdressingMode.IndirectPrelativeIndexedAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
 
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
 
                             break;
 
@@ -2303,8 +2297,7 @@ namespace ND100MicroCpu.Core
                             Utils.Log($"AREAD,NEXT");
                             // TODO: Validate 
                             hw.cpu_regs.lastEA = (ushort)(hw.cpu_regs.lastEA + 1);
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
 
                             break;
                     }
@@ -2317,8 +2310,7 @@ namespace ND100MicroCpu.Core
 
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.RelativeAdressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
 
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            VirtualWrite(hw.cpu_regs.lastEA, hw.idb.idb_data, hw.cpu_regs.lastPT);
                             break;
 
                         case 1: // WRITE B-RELATIVE
@@ -2326,8 +2318,7 @@ namespace ND100MicroCpu.Core
 
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.BrelativeAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
 
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            VirtualWrite(hw.cpu_regs.lastEA, hw.idb.idb_data, hw.cpu_regs.lastPT);
 
                             break;
 
@@ -2339,15 +2330,13 @@ namespace ND100MicroCpu.Core
                             else
                                 hw.cpu_regs.lastEA = CalcEA(AdressingMode.IndirectPrelativeAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
 
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            VirtualWrite(hw.cpu_regs.lastEA, hw.idb.idb_data, hw.cpu_regs.lastPT);
                             break;
 
                         case 3: // WRITE X-RELATIVE
                             Utils.Log($"AWRITE,X");// Adressingmode 4 => EA =  (X) + displacement    
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.XrelativeAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            VirtualWrite(hw.cpu_regs.lastEA, hw.idb.idb_data, hw.cpu_regs.lastPT);
                             break;
                     }
                     break;
@@ -2358,8 +2347,7 @@ namespace ND100MicroCpu.Core
                             Utils.Log($"AWRITE,XB");
                             // Adressingmode 5 => EA =  (B) + (X) + displacement    // B indexed addressing
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.BrelativeIndexedAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            VirtualWrite(hw.cpu_regs.lastEA, hw.idb.idb_data, hw.cpu_regs.lastPT);
                             break;
 
                         case 1: // WRITE POST-INDEXED AFTER INDIRECT
@@ -2370,24 +2358,20 @@ namespace ND100MicroCpu.Core
                             else
                                 hw.cpu_regs.lastEA = CalcEA(AdressingMode.IndirectPrelativeIndexedAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
 
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            VirtualWrite(hw.cpu_regs.lastEA, hw.idb.idb_data, hw.cpu_regs.lastPT);
                             break;
 
                         case 2: // WRITE IN LAST USED ADDRESS (USED BY "MIN") LCA + 0
                             Utils.Log($"AWRITE,HOLD"); // Write in last-used address (used by MIN)
                                                        // TODO: Validate
 
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            VirtualWrite(hw.cpu_regs.lastEA, hw.idb.idb_data, hw.cpu_regs.lastPT);
                             break;
 
                         case 3: // WRITE IN NEXT LOCATION (LCA + 1)
                             Utils.Log($"AWRITE,NEXT"); // Write in next-location
                             hw.cpu_regs.lastEA = (ushort)(hw.cpu_regs.lastEA + 1); // TODO: Validate
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-
-                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            VirtualWrite(hw.cpu_regs.lastEA, hw.idb.idb_data, hw.cpu_regs.lastPT);
                             break;
                     }
                     break;
@@ -2397,15 +2381,13 @@ namespace ND100MicroCpu.Core
                         case 0: // READ PT-MODE AND USE ADDRESS FROM IDB
                             Utils.Log($"READ,PT {Utils.Int2Oct(start_IDB_value)}"); // Read, page-table relative, address from IDB                            
                             hw.cpu_regs.lastEA = start_IDB_value;
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, PageTable.StandardPageTable);
-                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.READ, PageTable.StandardPageTable);
                             break;
 
                         case 1: // READ APT-MODE AND USE ADDRESS FROM IDB
                             Utils.Log($"READ,APT {Utils.Int2Oct(start_IDB_value)}"); // Read, alternative page-table relative, address from IDB
                             hw.cpu_regs.lastEA = start_IDB_value;
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, PageTable.AlternativePageTable);
-                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.READ, PageTable.AlternativePageTable);
                             break;
 
                         case 2:
@@ -2413,8 +2395,7 @@ namespace ND100MicroCpu.Core
                                                                                        // Read from last-used PT, address from IDB
                                                                                        // TODO: Validate 
                             hw.cpu_regs.lastEA = start_IDB_value;
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
+                            VirtualRead(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
                             break;
 
                         case 3: // COMM,EXRQ  -  EXAMINE PHYSICALLY , USE ADDRESS FROM IDB AND SEG 
@@ -2432,22 +2413,19 @@ namespace ND100MicroCpu.Core
 
                             Utils.Log($"WRITE,PT {Utils.Int2Oct(start_IDB_value)}"); // Write, page table-relative, address from IDB.
                             hw.cpu_regs.lastEA = start_IDB_value;
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, PageTable.StandardPageTable);
-                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            VirtualWrite(hw.cpu_regs.lastEA, hw.idb.idb_data, PageTable.StandardPageTable);
                             break;
 
                         case 1: // WRITE APT-MODE AND USE ADDRESS FROM IDB
                             Utils.Log($"WRITE,APT {Utils.Int2Oct(start_IDB_value)}"); // Write, ATP PT—reiative, addr from IDB.
                             hw.cpu_regs.lastEA = start_IDB_value;
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, PageTable.AlternativePageTable);
-                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            VirtualWrite(hw.cpu_regs.lastEA, hw.idb.idb_data, PageTable.AlternativePageTable);
                             break;
 
                         case 2: // WRITE AS PREVIOUS AND USE ADDRESS FROM IDB 
                             Utils.Log($"WRITE,HOLD {Utils.Int2Oct(start_IDB_value)}"); // Write to Test—used PT, address from IDB
                             hw.cpu_regs.lastEA = start_IDB_value;
-                            hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            VirtualWrite(hw.cpu_regs.lastEA, hw.idb.idb_data, hw.cpu_regs.lastPT);
                             break;
 
                         case 3: // DEPOSIT PHYSICALLY , USE ADDRESS FROM IDB AND SEG
@@ -3518,9 +3496,9 @@ h, for your emulator! You need to know exactly which microcode bits to read to r
                     hw.idb.Latch(hw.alu.GPR_SEXT());
                     break;
                 case IDBSource.PGS: // PGS in schematic (bit 15=FETCHN, Bit 14=PVIOL, Bit 11->0 = LA_21->10
-                    ushort pgs = hw.RF.Read(10, 13);
-                    //ushort pgs = hw.cpu_regs.PGS;
-                    hw.idb.Latch(pgs); // TODO: Validate what "Paging Status *Extended*" means in this contexts (maybe its reading the MM variable?)
+                    // The register itself. The micro code copies it to register file (10,13) on a page fault, and
+                    // that copy is what TRA PGS gives.
+                    hw.idb.Latch(hw.cpu_regs.PGS);
 
                     break;
                 case IDBSource.CSR:
@@ -3666,13 +3644,11 @@ h, for your emulator! You need to know exactly which microcode bits to read to r
                     calc_pageTable = PageTable.AlternativePageTable;
                     break;
                 case AdressingMode.IndirectPrelativeAddressing:  /* ((P) + disp) */
-                    EffectiveAddress = (uint)((PC + mriDisplacement) & 0xFFFF);
-                    EffectiveAddress = (uint)ReadIndirectVirtualMemory(EffectiveAddress, PageTable.StandardPageTable);
+                    EffectiveAddress = hw.cpu_regs.DBR; // read by IREAD,PT in the micro instruction before
                     calc_pageTable = PageTable.AlternativePageTable;
                     break;
                 case AdressingMode.IndirectBrelativeAddressing:  /* ((B) + disp) */
-                    EffectiveAddress = (uint)((hw.alu.ReadRegisterE(RegisterEnum.B) + mriDisplacement) & 0xFFFF);
-                    EffectiveAddress = (uint)ReadIndirectVirtualMemory(EffectiveAddress, PageTable.AlternativePageTable);
+                    EffectiveAddress = hw.cpu_regs.DBR; // read by IREAD,APT in the micro instruction before
                     calc_pageTable = PageTable.AlternativePageTable;
                     break;
                 case AdressingMode.XrelativeAddressing: /* (X) + disp */
@@ -3684,13 +3660,11 @@ h, for your emulator! You need to know exactly which microcode bits to read to r
                     calc_pageTable = PageTable.AlternativePageTable;
                     break;
                 case AdressingMode.IndirectPrelativeIndexedAddressing: /* ((P) + disp) + (X) */
-                    EffectiveAddress = (uint)((PC + mriDisplacement) & 0xFFFF);
-                    EffectiveAddress = (uint)((hw.alu.ReadRegisterE(RegisterEnum.X) + ReadIndirectVirtualMemory(EffectiveAddress, PageTable.StandardPageTable)) & 0xFFFF);
+                    EffectiveAddress = (uint)((hw.alu.ReadRegisterE(RegisterEnum.X) + hw.cpu_regs.DBR) & 0xFFFF); // DBR from IREAD,PT
                     calc_pageTable = PageTable.AlternativePageTable;
                     break;
                 case AdressingMode.IndirectBrelativeIndexedAddressing:
-                    EffectiveAddress = (uint)((hw.alu.ReadRegisterE(RegisterEnum.B) + mriDisplacement) & 0xFFFF);
-                    EffectiveAddress = (uint)((hw.alu.ReadRegisterE(RegisterEnum.X) + ReadIndirectVirtualMemory(EffectiveAddress, PageTable.AlternativePageTable)) & 0xFFFF);
+                    EffectiveAddress = (uint)((hw.alu.ReadRegisterE(RegisterEnum.X) + hw.cpu_regs.DBR) & 0xFFFF); // DBR from IREAD,APT
                     calc_pageTable = PageTable.AlternativePageTable;
                     break;
                 case AdressingMode.Undefined:
@@ -3700,27 +3674,6 @@ h, for your emulator! You need to know exactly which microcode bits to read to r
             hw.cpu_regs.lastPT = calc_pageTable;
             return (ushort)EffectiveAddress;
         }
-
-        /// <summary>
-        /// Read via page table.. maybe need to implement this ?
-        /// </summary>
-        /// <param name="virtualAddress">
-        /// The virtual address to read.
-        /// </param>
-        /// <param name="pt">
-        /// The page table to translate through.
-        /// </param>
-        /// <returns>
-        /// The word read, or -1 when the translation failed.
-        /// </returns>
-        private int ReadIndirectVirtualMemory(uint virtualAddress, PageTable pt)
-        {
-            uint pm = memory.MapVirtualToPhysical(virtualAddress, AccessMode.READ, pt);
-            return BusRead(pm);
-        }
-
-
-
 
         #region Public API for reading and writing registers (for debugging)
 

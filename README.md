@@ -65,9 +65,10 @@ No tagged release yet; `VersionPrefix` is 0.1.0.
 - The ND-110 with the RASK micro code and the ND-120 with the DELILAH-L micro code both boot
   through the self-test to OPCOM, load INSTRUCTION-B over the bus and pass its test areas.
 - The ND-100 (card 3033S) and the ND-100/CX (card 3033E) do the same with the micro code of their
-  own PROM chips, and also pass Norsk Data's paging test program. See
-  [The ND-100 in this emulator](src/docs/ND100-Hardware.md).
-- Test suite: 365 tests, all passing (measured 31 December 2026 on net11.0). The core suite boots
+  own PROM chips. See [The ND-100 in this emulator](src/docs/ND100-Hardware.md).
+- All four pass Norsk Data's paging test program: page faults, protect and ring violations, the "page used" and
+  "written in page" bits and the alternative page tables.
+- Test suite: 594 tests, all passing (measured 31 December 2026 on net11.0). The core suite boots
   the machine many times and takes several minutes.
 - The web emulator runs all four CPUs; the ND-100 and the ND-100/CX were tried in Chrome on 31 December
   2026. It has no automated tests. Its publish needs the `wasm-tools` workload.
@@ -128,8 +129,9 @@ rules the build enforces and what the test suite does.
 - **ND-100 without display panel and cache.** The operator communication runs on the terminal.
 - **ND-100 details taken from the ND-120.** No drawing of the ND-100 CPU card has been read; what that
   concerns is listed in [The ND-100 in this emulator](src/docs/ND100-Hardware.md).
-- **ND-110 and ND-120 without page faults.** A page that is marked as not in memory is used as if it were
-  there, and only the ring is checked, not the read, write and fetch permission. The ND-100 has all of it.
+- **No error correction register.** The memory cards do not answer `TRR ECCR`, so it gives an IOX error, and memory
+  errors can not be simulated with it. The part "Internal interrupts" of ND's test program INSTRUCTION
+  does not finish on any of the four CPUs because of this.
 - **Speed.** Every macro instruction costs tens of micro cycles, each fully modelled; the emulator
   is for understanding and checking, not for running SINTRAN at speed. An ND-100 at the operator
   prompt ran at about 140,000 micro instructions a second in the browser.

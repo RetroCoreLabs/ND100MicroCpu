@@ -151,11 +151,8 @@ namespace ND100MicroCpu.Core
             // These would be set by other components when errors occur:
 
             // Vector 0x00: Power failure
-            // Vector 0x01: Page fault
-            // Vector 0x02: Memory protect violation (already handled in Memory.cs)
-            // Vector 0x03: Illegal instruction
-            // Vector 0x04: Privileged instruction violation
-            // Vector 0x05: Arithmetic overflow
+            // Vector 0x01 to 0x05: page fault, protect violation, ring down, PGU and WIP; set by
+            // Memory.TryTranslate from the page table entry (PagingTrap.cs)
             // Vector 0x06: Division by zero
             // Vector 0x07: Floating point errors
             // Vector 0x08: I/O errors
@@ -206,15 +203,15 @@ namespace ND100MicroCpu.Core
             /// <summary>
             /// Vector 3: illegal instruction opcode.
             /// </summary>
-            public const int ILLEGAL_INSTRUCTION = 0x03;  // Illegal instruction opcode
+            public const int RING_DOWN = 0x03;            // Instruction fetched from a page in a lower ring
             /// <summary>
             /// Vector 4: privileged instruction executed in user mode.
             /// </summary>
-            public const int PRIVILEGED_VIOLATION = 0x04; // Privileged instruction in user mode
+            public const int PAGE_USED = 0x04;            // First access to a page: the micro code sets PGU
             /// <summary>
             /// Vector 5: arithmetic overflow.
             /// </summary>
-            public const int ARITHMETIC_OVERFLOW = 0x05;  // Arithmetic overflow
+            public const int WRITTEN_IN_PAGE = 0x05;      // First write to a page: the micro code sets WIP and PGU
             /// <summary>
             /// Vector 6: division by zero.
             /// </summary>
@@ -269,9 +266,9 @@ namespace ND100MicroCpu.Core
                 0x00 => "Power Failure",
                 0x01 => "Page Fault",
                 0x02 => "Memory Protect Violation",
-                0x03 => "Illegal Instruction",
-                0x04 => "Privileged Instruction Violation",
-                0x05 => "Arithmetic Overflow",
+                0x03 => "Ring Down",
+                0x04 => "Page Used",
+                0x05 => "Written In Page",
                 0x06 => "Division by Zero",
                 0x07 => "Floating Point Error",
                 0x08 => "I/O Error",

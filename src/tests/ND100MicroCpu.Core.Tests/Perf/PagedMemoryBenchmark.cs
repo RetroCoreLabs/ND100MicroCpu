@@ -50,7 +50,7 @@ namespace ND100MicroCpu.Core.Tests.Perf
             // so the physical page base (PPN<<10) stays well inside installed memory.
             for (int v = 0; v < PAGES; v++)
             {
-                ushort pte = (ushort)((v + 1) & 0x1FF); // PPN = v+1, ring 0
+                ushort pte = (ushort)(0xF800 | ((v + 1) & 0x1FF)); // all permits, written and used, PPN = v+1, ring 0
                 cpu.memory.WritePhysicalMemory((uint)(0xFF00 + v), pte, true);
             }
             return cpu;

@@ -765,6 +765,7 @@ namespace ND100MicroCpu.Core.Tests.PIC
             // Run the MacroCode "PION" 
             ushort P = 0x100;
             ushort opcode = (ushort)Utils.Oct2Int("150412"); //PION
+            cpu.memory.pagingTables.Write(0xFF00, 0xF800, false); // page 0 with all permits, for the instruction after this one
             cpu.WriteALURegister(Enums.RegisterEnum.P, P);
             cpu.memory.WritePhysicalMemory(P, opcode);
 
@@ -872,6 +873,7 @@ namespace ND100MicroCpu.Core.Tests.PIC
             // Run the MacroCode "PON" 
             ushort P = 0x100;
             ushort opcode = (ushort)Utils.Oct2Int("0150410"); //PON
+            cpu.memory.pagingTables.Write(0xFF00, 0xF800, false); // page 0 with all permits, for the instruction after this one
 
             cpu.WriteALURegister(Enums.RegisterEnum.P, P);
             cpu.memory.WritePhysicalMemory(P, opcode);

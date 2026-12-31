@@ -199,7 +199,7 @@ namespace ND100MicroCpu.Core.Tests.NDBusTests
         [Explicit("needs a TPE diskette from the software archive, in the folder named by ND_FLOPPY_IMAGES")]
         [TestCase("LIST-FILE\r|File name|\r|All-file-names|\r|TPE>", 60)]
         [TestCase("INSTR\r|TPE>|SET-PARA,N,N,Y,N,Y\r|TPE>|RUN\r|=== End of run ===", 400)]
-        [TestCase("PAGING\r|TPE>|RUN\r|Test number(s)|1-11\r|Test finished", 400)]
+        [TestCase("PAGING\r|TPE>|RUN\r|Test number(s)|\r|All-tests|\r|Test finished", 1500)]
         public void Run_TestProgram(string dialogue, int millionClocks)
         {
             CPUType type = Enum.Parse<CPUType>(Environment.GetEnvironmentVariable("ND_CPU") ?? nameof(CPUType.ND110));

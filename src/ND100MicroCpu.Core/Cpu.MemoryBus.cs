@@ -31,6 +31,22 @@ namespace ND100MicroCpu.Core
             memory.WritePhysicalMemory(address, value, privileged);
         }
 
+        // A read of the micro code through the page tables. A trap breaks it off: DBR keeps its value.
+        private void VirtualRead(ushort address, AccessMode access, PageTable table)
+        {
+            if (!memory.TryTranslate(address, access, table, out uint physicalAddress)) return;
+            hw.cpu_regs.lastPhysicalAddress = physicalAddress;
+            hw.cpu_regs.DBR = BusRead(physicalAddress);
+        }
+
+        // A write of the micro code through the page tables. A trap breaks it off: nothing is written.
+        private void VirtualWrite(ushort address, ushort value, PageTable table)
+        {
+            if (!memory.TryTranslate(address, AccessMode.WRITE, table, out uint physicalAddress)) return;
+            hw.cpu_regs.lastPhysicalAddress = physicalAddress;
+            BusWrite(physicalAddress, value);
+        }
+
         /// <summary>
         /// A device has asked for an address where there is no memory.
         /// </summary>

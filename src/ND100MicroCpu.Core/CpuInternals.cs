@@ -459,11 +459,11 @@ namespace ND100MicroCpu.Core
         }
 
         /// <summary>
-        /// Convenience method to set arithmetic overflow trap
+        /// Convenience method to set the trap of a first write to a page
         /// </summary>
-        public void SetArithmeticOverflowTrap()
+        public void SetWrittenInPageTrap()
         {
-            SetTrap(TrapController.TrapVectors.ARITHMETIC_OVERFLOW);
+            SetTrap(TrapController.TrapVectors.WRITTEN_IN_PAGE);
         }
 
         /// <summary>

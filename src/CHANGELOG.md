@@ -8,6 +8,10 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 
 ### Fixed
 
+- ND-110 and ND-120: page faults, protect violations, the "page used" and "written in page" traps and the ring-down trap
+  now work as in the trap circuit of the ND-120 gate array, and the micro code does the rest. Instructions are fetched
+  through the page tables. `MOVEW` between page tables works, and ND's test program PAGING passes all its tests.
+- Two ND-120 emulators in one program disturbed each other during a master clear.
 - Programs that send characters with a parity bit, such as MACM, showed wrong letters. The console interface now
   uses the word length the program sets, 5 to 8 bits, and the screens show seven bits, as the terminals did.
 - ND-110 and ND-120: `IOX` to an output register changed the A register to the last word read from memory. ND's
