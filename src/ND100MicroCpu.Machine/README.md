@@ -9,7 +9,8 @@ keyboard is the machine's console terminal.
 
 ```powershell
 # from the repository root
-dotnet run --project src\ND100MicroCpu.Machine
+dotnet run --project src\ND100MicroCpu.Machine               # ND-110
+dotnet run --project src\ND100MicroCpu.Machine -- --nd100    # ND-100
 ```
 
 The executable is `ND100MicroCpu.exe` (self-contained copies are on the Releases page). The

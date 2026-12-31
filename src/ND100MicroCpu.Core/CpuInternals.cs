@@ -132,7 +132,7 @@ namespace ND100MicroCpu.Core
         /// Builds every hardware block of the CPU and wires their events together.
         /// </summary>
         /// <param name="cpu_type">
-        /// ND-110 or ND-120; decides the UART and the panel variant.
+        /// ND-100, ND-100/CX, ND-110 or ND-120; decides the UART and the panel variant.
         /// </param>
         public CpuInternals(CPUType cpu_type)
         {
@@ -230,7 +230,7 @@ namespace ND100MicroCpu.Core
         /// 
         /// Function to "emulate" that we received a character from the console serial port. 
         /// Character is forwarded to the UART receive queue. 
-        /// Depending on the CPU type, the UART is either a ND-110 UART or a ND-120 UART
+        /// Depending on the CPU type, the UART is either the UART of the ND-100 and ND-110 or that of the ND-120
         /// </summary>
         /// <param name="ch"></param>
         public void AddConsoleChar(char ch)

@@ -14,6 +14,14 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 
 ### Added
 
+- The ND-100 (card 3033S) and the ND-100/CX (card 3033E), running the micro code of their own PROM
+  chips: `--nd100` and `--nd100cx` in the console machine, `ndmicrocli` and `ndmicrodebug`, and the CPU box of the web emulator. See
+  `docs/ND100-Hardware.md`.
+- `ndmicrodebug --port <n>` and the same for `ndmicrodebug-client`. Several servers can run at once; a
+  second one writes its log to a file with its process number in the name.
+- `CPU.NextInstructionAddress`, `CPU.FetchInstructionAt` and `CPU.StartIfStopped`, for a debugger that steps the
+  CPU. On the ND-100 the P register is one ahead between two instructions.
+- Tests for the debugger server on all four CPU types.
 - `ndmicrodebug --nd120`: the gRPC debugger server can run the ND-120 with the DELILAH-L micro
   code instead of the ND-110 with RASK, so another emulator can be compared against both.
 - `ndmicrodebug --cover <file>`: micro code coverage of the stepped instructions, one control
@@ -29,6 +37,10 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 
 ### Fixed
 
+- A double right shift shifted in 0 at the top instead of the carry of the adder. The ND-100 multiply
+  gave wrong answers with it. In 770,000 shifts of random multiplications on each of the ND-110 and
+  the ND-120 the carry was never set, so no wrong answer is known there.
+- "Power on & boot" in the web emulator waits for the operator prompt before it types the load command.
 - The gRPC service name is pinned (`NDMicroCpu.Debugger.IDebuggerService`). It used to follow
   the contract's C# namespace, so the move to this repository silently renamed the service and
   every call from the RetroCore comparison tests failed with "Service is unimplemented".

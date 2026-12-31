@@ -18,7 +18,10 @@ copies of `ND100MicroCpu.Core\microcode` and a test fails when they drift apart.
 `src\eng\sync-web-assets.ps1`.
 
 Publishing (`dotnet publish -c Release`) ahead-of-time compiles the WebAssembly, which needs the
-`wasm-tools` workload (`dotnet workload install wasm-tools`) and takes several minutes.
+`wasm-tools` workload (`dotnet workload install wasm-tools`) and takes several minutes. The published
+version is much faster: an ND-100 at the prompt ran at 140 kHz in it, against 5 kHz with `dotnet run`.
+
+The browser must support WebAssembly exception handling; an older one stops at the loading circle.
 
 ## Pages
 
@@ -27,10 +30,14 @@ Publishing (`dotnet publish -c Release`) ahead-of-time compiles the WebAssembly,
 | Micro Debugger | The control store listing with the current micro address, single step, breakpoints on micro addresses, and the decoded fields of the current micro word |
 | View MicroCode | The listing on its own |
 | Registerfile, ALU, Interrupts | The register file per program level, the ALU internals and the two Am2914 chips, live |
-| RAM | The memory, with the page tables |
-| ND-110 Debugger | Registers and memory with step, run, reset and a breakpoint at a macro address |
+| RAM | The physical memory |
+| ND-110 Debugger | The registers. A mock-up on every CPU type: its Step, Run, Reset and breakpoint buttons only move a marker in a text and do not reach the CPU |
 | Terminal | Power, reset, and the console of the running machine |
-| Floppy drive | Mount a BPUN image as the floppy and boot it over the bus |
+| Floppy drive | Mount a BPUN image as the floppy. "Power on & boot" also starts the machine, waits for the `#` prompt and types the load command |
 
 The CPU type (ND-100, ND-100/CX, ND-110 or ND-120) is chosen in the preferences panel of the navigation menu and
-remembered in the browser.
+remembered in the browser. The program title and some headings say ND-110 whichever CPU is picked.
+
+The speed shown on the Terminal page counts micro cycles. An ND-110 or ND-120 that is stopped at the prompt
+does nothing in a cycle, so its number is much higher there than when it works; an ND-100 keeps running
+micro code that polls the console.

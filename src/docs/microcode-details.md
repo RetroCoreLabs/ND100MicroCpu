@@ -1,519 +1,169 @@
-# ND-110/ND-120 Microcode Technical Details
+# Microcode Technical Details
 
-This document contains detailed technical information about the microcode architecture and implementation in the ND-110/ND-120 emulator.
+How this emulator reads and executes a micro word. The page describes the ND-110 (RASK) and the ND-120
+(DELILAH-L); the ND-100 shares the word layout and most of the hardware, and what differs is in
+[The ND-100 in this emulator](ND100-Hardware.md). The full description of every field is in the
+ND-110 and ND-120 Microprogrammer's Guide (ND-06.031.1 EN), in `src/docs/manuals` of the repository.
 
-## Microcode Architecture
-
-### Overview
-
-The ND-110 and ND-120 computers use a sophisticated microcode architecture that provides the foundation for instruction execution. The microcode system controls every aspect of CPU operation, from basic arithmetic operations to complex instruction sequencing.
-
-### Component Interaction Diagram
+## The parts
 
 ```mermaid
 graph TB
-    subgraph "Development Environment"
-        UC[".uc Source Files"]
-        COMP["Microcode Compiler<br/>(ND110Compile)"]
-        VSC["VS Code Extension<br/>(Syntax Highlighting)"]
-        CODE[".CODE Binary Files"]
+    subgraph "Built elsewhere"
+        UC[".uc source files"]
+        COMP["NDMicroAsm assembler"]
+        CODE[".CODE control store images"]
     end
 
-    subgraph "CPU Core System"
-        CS["Control Store<br/>(64K × 64-bit)"]
-        MIC["Microinstruction Controller<br/>(MIC)"]
-        MAC["Macroinstruction Controller<br/>(MAC)"]
-        MC["MicroCode Engine<br/>(Execution)"]
+    subgraph "Sequence"
+        CS["Control store<br/>64-bit words"]
+        MIC["MIC<br/>sequencer, 4-level stack, loop counter"]
+        DEC["Micro word decoder"]
     end
 
-    subgraph "Hardware Components"
-        ALU["Arithmetic Logic Unit<br/>(ALU)"]
-        RF["Register File<br/>(RF)"]
-        MEM["Memory System<br/>(Cache + Main)"]
-        IO["I/O Subsystem<br/>(UART, etc.)"]
+    subgraph "Data"
+        IDB["Internal data bus"]
+        ALU["ALU and work registers<br/>(BUFALU, Am2901 functions)"]
+        RF["Register file<br/>16 levels"]
+        MAC["MAC<br/>memory address"]
+        MEM["Memory and page tables"]
     end
 
-    subgraph "Control Systems"
-        PIC["Priority Interrupt Controller<br/>(AMD 2914)"]
-        TIMER["Real-Time Clock<br/>(RTC)"]
-        PANEL["Panel Controls<br/>(Switches/Lights)"]
+    subgraph "Outside the micro program"
+        PIC["Interrupt controller<br/>two Am2914"]
+        PANEL["Panel and 20 ms clock"]
+        UART["Console UART"]
+        BUS["I/O bus devices"]
     end
 
-    subgraph "Debug Environment"
-        DBG["gRPC Debugger Server"]
-        CLI["Debug Client"]
-        WEB["Web Interface<br/>(Blazor)"]
-    end
-
-    %% Development flow
     UC --> COMP
-    VSC -.-> UC
     COMP --> CODE
     CODE --> CS
-
-    %% Microcode execution flow
-    CS --> MIC
-    MIC --> MC
-    MAC --> MC
-    MC --> ALU
-    MC --> RF
-    MC --> MEM
-    MC --> IO
-
-    %% Control flow
+    MIC --> CS
+    CS --> DEC
+    DEC --> IDB
+    DEC --> ALU
+    DEC --> MIC
+    IDB --> ALU
+    ALU --> IDB
+    RF --> IDB
+    MAC --> MEM
+    MEM --> IDB
     PIC --> MIC
-    TIMER --> PIC
     PANEL --> MIC
+    UART --> PIC
+    BUS --> PIC
 
-    %% Memory interactions
-    MEM --> MAC
-    RF --> ALU
-    ALU --> RF
-
-    %% Debug connections
-    DBG -.-> MC
-    DBG -.-> CS
-    DBG -.-> RF
-    DBG -.-> MEM
-    CLI -.-> DBG
-    WEB -.-> DBG
-
-    %% Styling
     classDef development fill:#2196F3,stroke:#1565C0,stroke-width:2px,color:#fff
     classDef cpu fill:#FFA726,stroke:#F57C00,stroke-width:2px,color:#000
-    classDef hardware fill:#FFA726,stroke:#F57C00,stroke-width:2px,color:#000
-    classDef control fill:#FFA726,stroke:#F57C00,stroke-width:2px,color:#000
-    classDef debug fill:#FFA726,stroke:#F57C00,stroke-width:2px,color:#000
 
-    class UC,COMP,VSC,CODE development
-    class CS,MIC,MAC,MC cpu
-    class ALU,RF,MEM,IO hardware
-    class PIC,TIMER,PANEL control
-    class DBG,CLI,WEB debug
+    class UC,COMP,CODE development
+    class CS,MIC,DEC,IDB,ALU,RF,MAC,MEM,PIC,PANEL,UART,BUS cpu
 ```
 
-### Data Flow Overview
-
-```mermaid
-sequenceDiagram
-    participant DEV as Developer
-    participant COMP as Compiler
-    participant CS as Control Store
-    participant MIC as MIC
-    participant MC as MicroCode Engine
-    participant ALU as ALU/RF
-    participant MEM as Memory
-    participant PIC as Interrupt Controller
-
-    DEV->>COMP: Write .uc source
-    COMP->>CS: Load compiled microcode
-
-    loop Instruction Execution
-        MIC->>CS: Fetch microinstruction
-        CS->>MC: Return 64-bit microinstruction
-        MC->>MC: Decode instruction fields
-
-        alt ALU Operation
-            MC->>ALU: Execute ALU operation
-            ALU->>MC: Return result
-        else Memory Operation
-            MC->>MEM: Memory read/write
-            MEM->>MC: Return data
-        else I/O Operation
-            MC->>IO: I/O operation
-            IO->>MC: Status/data
-        end
-
-        MC->>MIC: Next address calculation
-
-        alt Interrupt Pending
-            PIC->>MIC: Interrupt request
-            MIC->>CS: Jump to interrupt handler
-        end
-    end
-```
-
-### Key Components
-
-#### Control Store
-
-```mermaid
-graph LR
-    subgraph "Control Store (64K × 64-bit)"
-        CS_BOOT["Boot ROM<br/>(0x0000-0x1FFF)"]
-        CS_USER["User Microcode<br/>(0x2000-0xEFFF)"]
-        CS_INT["Interrupt Vectors<br/>(0xF000-0xFFFF)"]
-    end
-
-    subgraph "64-bit Microinstruction Format"
-        ALU_CTL["ALU Control<br/>(8 bits)"]
-        REG_SEL["Register Select<br/>(12 bits)"]
-        MEM_CTL["Memory Control<br/>(8 bits)"]
-        SEQ_CTL["Sequencing<br/>(16 bits)"]
-        IO_CTL["I/O Control<br/>(8 bits)"]
-        COND["Condition Test<br/>(8 bits)"]
-        MISC["Misc Control<br/>(4 bits)"]
-    end
-
-    CS_BOOT --> ALU_CTL
-    CS_USER --> ALU_CTL
-    CS_INT --> ALU_CTL
-```
-
-- **Capacity**: 64K words of microcode memory
-- **Word Size**: 64-bit microinstructions
-- **Organization**: Divided into sections for different instruction types
-- **Loading**: Microcode is compiled from `.uc` source files and loaded at startup
-
-#### Microinstruction Controller (MIC)
-
-```mermaid
-graph TB
-    subgraph "MIC Architecture"
-        PC["Program Counter<br/>(16-bit)"]
-        STACK["Subroutine Stack<br/>(8 levels)"]
-        BRANCH["Branch Logic<br/>(Conditional)"]
-        SEQ["Sequencer<br/>(74S482)"]
-    end
-
-    subgraph "Control Inputs"
-        INT_REQ["Interrupt Request"]
-        COND_FLAGS["Condition Flags<br/>(Z,N,C,V)"]
-        BRANCH_ADDR["Branch Address"]
-    end
-
-    subgraph "Outputs"
-        NEXT_ADDR["Next μAddress"]
-        STACK_OP["Stack Operation"]
-    end
-
-    PC --> SEQ
-    STACK --> SEQ
-    INT_REQ --> BRANCH
-    COND_FLAGS --> BRANCH
-    BRANCH_ADDR --> BRANCH
-    BRANCH --> SEQ
-    SEQ --> NEXT_ADDR
-    SEQ --> STACK_OP
-```
-
-- **Function**: Manages microcode sequencing and branching
-- **Sequencing**: Handles conditional and unconditional microcode jumps
-- **Stack**: Maintains subroutine call stack for microcode procedures
-- **Interrupts**: Interfaces with interrupt handling mechanisms
-
-#### Macroinstruction Controller (MAC)
-
-```mermaid
-graph TB
-    subgraph "MAC Components"
-        IR["Instruction Register<br/>(32-bit)"]
-        ADDR_GEN["Address Generator"]
-        PAGE_TBL["Paging Tables"]
-        CACHE_CTL["Cache Controller"]
-    end
-
-    subgraph "Addressing Modes"
-        DIRECT["Direct"]
-        INDIRECT["Indirect"]
-        INDEXED["Indexed"]
-        RELATIVE["Relative"]
-        IMMEDIATE["Immediate"]
-    end
-
-    subgraph "Memory Interface"
-        VIRT_ADDR["Virtual Address"]
-        PHYS_ADDR["Physical Address"]
-        MEM_REQ["Memory Request"]
-    end
-
-    IR --> ADDR_GEN
-    ADDR_GEN --> DIRECT
-    ADDR_GEN --> INDIRECT
-    ADDR_GEN --> INDEXED
-    ADDR_GEN --> RELATIVE
-    ADDR_GEN --> IMMEDIATE
-
-    ADDR_GEN --> VIRT_ADDR
-    VIRT_ADDR --> PAGE_TBL
-    PAGE_TBL --> PHYS_ADDR
-    PHYS_ADDR --> CACHE_CTL
-    CACHE_CTL --> MEM_REQ
-```
-
-- **Function**: Handles memory addressing and instruction fetch
-- **Addressing Modes**: Supports various ND-110 addressing modes
-- **Memory Interface**: Coordinates with memory management unit
-- **Cache Integration**: Works with CPU cache for performance
-
-### Microcode Execution Pipeline
-
-The ND-110/ND-120 uses a 4-phase microcode execution model:
-
-1. **Fetch Phase**: Retrieve microinstruction from control store
-2. **Decode Phase**: Parse microinstruction fields and prepare execution
-3. **Execute Phase**: Perform specified operations (ALU, memory, I/O)
-4. **Next Phase**: Determine next microinstruction address
-
-### Microinstruction Format
-
-The 64-bit microinstruction format includes fields for:
-
-- **ALU Control**: Arithmetic and logic unit operation selection
-- **Register Selection**: Source and destination register specification
-- **Memory Control**: Memory read/write operations
-- **Sequencing**: Next address calculation and branching
-- **I/O Control**: Peripheral device interaction
-- **Condition Testing**: Status flag evaluation for conditional operations
-
-## Development Environment
-
-### Microcode Compiler
-
-The ND110Compile project provides a complete microcode development environment:
-
-#### Features
-- **Symbol Resolution**: Support for labels and symbolic constants
-- **Macro Support**: Reusable microcode sequences
-- **Error Checking**: Comprehensive syntax and semantic validation
-- **Optimization**: Basic microcode optimization passes
-- **Listing Generation**: Detailed assembly listings with cross-references
-
-#### Source File Format
-- **Extension**: `.uc` for microcode source files
-- **Syntax**: Assembly-like syntax with ND-specific mnemonics
-- **Comments**: C-style comments (`//` and `/* */`)
-- **Directives**: Assembler directives for control and data definition
-
-#### Compilation Process
-1. **Lexical Analysis**: Tokenize source code
-2. **Syntax Parsing**: Build abstract syntax tree
-3. **Symbol Resolution**: Resolve labels and references
-4. **Code Generation**: Generate binary microcode
-5. **Optimization**: Apply optimization passes
-6. **Output**: Produce `.CODE` binary files
-
-### VS Code Extension
-
-A dedicated VS Code extension provides:
-
-- **Syntax Highlighting**: Color-coded microcode syntax
-- **IntelliSense**: Auto-completion for mnemonics and registers
-- **Error Highlighting**: Real-time syntax error detection
-- **Debugging Support**: Integration with emulator debugger
-- **Build Integration**: Direct compilation from editor
-
-#### Installation
-```bash
-# Build the extension
-./buildext.bat
-
-# Install in VS Code
-code --install-extension nd-110-microcode-0.0.1.vsix
-```
-
-## Microcode Instruction Set
-
-### ALU Operations
-- **Arithmetic**: ADD, SUB, MUL, DIV with various data types
-- **Logic**: AND, OR, XOR, NOT operations
-- **Shift/Rotate**: Left/right shifts and rotations
-- **Compare**: Comparison operations with flag setting
-
-### Register Operations
-- **Load/Store**: Register file manipulation
-- **Transfer**: Inter-register data movement
-- **Stack**: Stack pointer manipulation
-- **Special**: Access to special-purpose registers
-
-### Memory Operations
-- **Read/Write**: Direct memory access
-- **Addressing**: Various addressing mode support
-- **Caching**: Cache-aware memory operations
-- **Paging**: Virtual memory management
-
-### Control Flow
-- **Branches**: Conditional and unconditional jumps
-- **Subroutines**: Call/return mechanisms
-- **Interrupts**: Interrupt entry and exit
-- **Traps**: Exception handling
-
-### I/O Operations
-- **Device Access**: Peripheral device communication
-- **DMA**: Direct memory access control
-- **Interrupts**: I/O interrupt handling
-- **Status**: Device status monitoring
-
-## Advanced Features
-
-### Interrupt Handling
-
-The microcode system includes sophisticated interrupt handling:
-
-#### Priority Interrupt Controller (PIC)
-- **Type**: AMD 2914-based implementation
-- **Levels**: Multiple interrupt priority levels
-- **Masking**: Programmable interrupt masking
-- **Vectoring**: Automatic vector generation
-
-#### Interrupt Processing
-1. **Recognition**: Interrupt signal detection
-2. **Priority**: Priority level determination
-3. **Masking**: Mask level checking
-4. **Vector**: Interrupt vector calculation
-5. **Context**: Register context saving
-6. **Service**: Jump to interrupt service routine
-
-### Trap Mechanisms
-
-Traps provide exception handling for:
-- **Arithmetic Errors**: Overflow, underflow, divide by zero
-- **Memory Errors**: Page faults, protection violations
-- **Instruction Errors**: Illegal opcodes, privilege violations
-- **System Errors**: Hardware failures, timeout conditions
-
-### Timing and Synchronization
-
-The microcode system provides precise timing control:
-
-#### Clock Phases
-- **Master Clock**: System timing reference
-- **Phase Generation**: Multi-phase clock generation
-- **Synchronization**: Inter-component synchronization
-- **Delay Control**: Programmable delay insertion
-
-#### Real-Time Features
-- **Timers**: Programmable interval timers
-- **Counters**: Event counting mechanisms
-- **Watchdog**: System watchdog timer
-- **Scheduling**: Task scheduling support
-
-## Performance Optimization
-
-### Microcode Optimization
-
-The compiler includes several optimization passes:
-
-#### Instruction Scheduling
-- **Pipeline Optimization**: Minimize pipeline stalls
-- **Resource Allocation**: Efficient resource utilization
-- **Dependency Analysis**: Data dependency optimization
-- **Branch Optimization**: Branch prediction and optimization
-
-#### Code Size Optimization
-- **Dead Code Elimination**: Remove unused code
-- **Common Subexpression**: Eliminate redundant calculations
-- **Loop Optimization**: Optimize loop structures
-- **Inline Expansion**: Strategic subroutine inlining
-
-### Runtime Performance
-
-The emulator provides several performance features:
-
-#### Caching
-- **Instruction Cache**: Microcode instruction caching
-- **Data Cache**: Data access caching
-- **Translation Cache**: Address translation caching
-- **Branch Cache**: Branch target caching
-
-#### Profiling
-- **Execution Profiling**: Microcode execution profiling
-- **Performance Counters**: Hardware performance counters
-- **Trace Generation**: Execution trace capture
-- **Bottleneck Analysis**: Performance bottleneck identification
-
-## Debugging and Analysis
-
-### Debugger Integration
-
-The gRPC-based debugger provides comprehensive debugging support:
-
-#### Breakpoints
-- **Microcode Breakpoints**: Break on specific microinstructions
-- **Address Breakpoints**: Break on memory access
-- **Conditional Breakpoints**: Conditional break conditions
-- **Watchpoints**: Data modification monitoring
-
-#### Inspection
-- **Register Inspection**: View register contents
-- **Memory Inspection**: Examine memory contents
-- **Stack Inspection**: Stack frame analysis
-- **Variable Inspection**: Symbol-based inspection
-
-#### Control
-- **Single Stepping**: Step-by-step execution
-- **Continue/Stop**: Execution control
-- **Reset**: System reset capabilities
-- **Profiling**: Performance profiling control
-
-### Interactive Microcode CLI (ND110Cli)
-
-The `ND110Cli` project is an interactive console for hands-on microcode exploration on
-the emulated CPU, complementing the gRPC debugger. It works directly on the loaded
-control store (DELILAH for ND-110, DELILAH-L for ND-120) and adds a pseudo-C
-("english") renderer that translates any 64-bit microcode word into readable C-like
-operations (IDB source, ALU operation, command, branching), with symbol-table support
-for labelled jump targets.
-
-Capabilities:
-
-- **Boot**: master clear + CPU self-test to the first macro FETCH (reports the STERR
-  error code if the self-test fails)
-- **Microcode stepping**: single micro-step (`s`), run to next macro FETCH (`s!`)
-- **Microcode breakpoints**: `bp` / `!bp` / `bplist` / `bpclear` on control-store
-  addresses, honoured by `s!`
-- **Single-instruction execution**: `runi <opcode> [REG=val ...]` — presets registers,
-  plants the opcode at P, runs exactly ONE macro instruction, reports the registers
-- **Traced execution**: `runit <opcode> [REG=val ...]` — same, but lists EVERY microcode
-  step with its CS address, pseudo-C, and the actual IDB value + register changes
-- **Pseudo-C display**: `-` / `pseudo [addr]` for any control-store word,
-  `list <start> [count]` for a range, `,` for raw field decoding
-- **Register/memory access**: `reg read/write`, `mem read/write`, `regdump`
-
-```powershell
-dotnet run --project ND110Cli            # ND-120 / DELILAH-L
-dotnet run --project ND110Cli -- --nd110 # ND-110
-```
-
-See [the ndmicrocli README](https://github.com/RetroCoreLabs/ND100MicroCpu/blob/main/src/ND100MicroCpu.Cli/README.md) for the full command reference, examples,
-and architecture notes.
-
-### Trace and Logging
-
-Comprehensive tracing and logging facilities:
-
-#### Execution Tracing
-- **Instruction Trace**: Microinstruction execution trace
-- **Memory Trace**: Memory access tracing
-- **I/O Trace**: I/O operation tracing
-- **Interrupt Trace**: Interrupt processing trace
-
-#### Logging Levels
-- **Debug**: Detailed debug information
-- **Info**: Informational messages
-- **Warning**: Warning conditions
-- **Error**: Error conditions
-- **Fatal**: Fatal error conditions
-
-## Reference Documentation
-
-### Microcode Mnemonics
-
-For a complete list of microcode mnemonics and their syntax, see the compiler source code in `ND110Compile/Compiler.cs` and token definitions in `ND110Compile/ND110Tokens.cs`.
-
-### Register Definitions
-
-CPU registers and their microcode access methods are defined in `ND110CPU/Enums.cs` and documented in the CPU implementation files.
-
-### Instruction Encoding
-
-Binary instruction encoding details can be found in the control store implementation and the microcode execution engine in `ND110CPU/MicroCode.cs`.
-
-### Historical References
-
-This implementation is based on the official Norsk Data documentation:
-- ND-110 and ND-120 Microprogrammer's Guide
-- ND-110 Microprogram Listing (32-bit version)
-- AMD 2914 Priority Interrupt Controller specifications
-
-For the complete historical documentation, see the [Documentation section](https://github.com/RetroCoreLabs/ND100MicroCpu#documentation) in the main README.
+| Part | Class in `ND100MicroCpu.Core` |
+|---|---|
+| The main loop | `CPU` (`Cpu.cs`; the ND-100 part is `Cpu.Nd100.cs`) |
+| Control store | `ControlStore` |
+| Decoded micro word | `MicroCode` |
+| Sequencer | `MIC` |
+| Memory address | `MAC` |
+| ALU, work registers, status register | `BUFALU` |
+| Interrupt controller | `InterruptSubSystem`, with two `Am2914` |
+| Trap vectors | `TrapController` |
+
+## The micro word
+
+| Bits | Field |
+|---|---|
+| 0-11 | Jump address, low 12 bits. Without a jump: a constant for the data bus (bits 0-15), or the false sequence (0-3) and the test object (4-7) that bit 24 stores |
+| 12-15 | A operand: a register or a bit number |
+| 16-19 | B operand: a register |
+| 20 | Top bit of the 13-bit jump address |
+| 21 | Extra length of the micro cycle. Not used by the emulator |
+| 22 | LOOP: count the loop counter one step towards zero |
+| 23 | ECOND: test the condition that was stored earlier; when it is false, take the stored false sequence |
+| 24 | SCOND: store the test object and the false sequence for a later test |
+| 25 | In the images used here, 0: jump to the address in the word. 1: replace its low four bits, by the instruction register or the A operand as bit 42 selects |
+| 26-27 | Extra length of the micro cycle. Not used by the emulator |
+| 28-31 | The sequence when the condition is true or not tested: stack operation (28-29) and next address (30-31) |
+| 32-36 | Command: what the word does besides its ALU work, such as a memory access or loading a register |
+| 37-41 | Source of the internal data bus |
+| 42-43 | MIS: an extension of the command field, and the shift linkage of the ALU |
+| 44-45 | ALU mode: micro controlled, multiply, divide, or shift as the machine instruction says |
+| 46-47 | Carry in: 0, 1, the C flag, or bit 0 of GPR |
+| 48-49 | Where the B operand comes from |
+| 50-52 | Where the A operand comes from |
+| 53-54 | What happens to the low half of the status register |
+| 55-57 | ALU source (Am2901) |
+| 58-60 | ALU function (Am2901) |
+| 61-63 | ALU destination (Am2901) |
+
+## The sequencer
+
+The next address is one of four:
+
+| Value | Next address |
+|---|---|
+| 0 | Jump to the address in the word |
+| 1 | Return: the top of the stack, plus one |
+| 2 | Next: the current address plus one |
+| 3 | Repeat: the same address |
+
+The stack operation is hold (0), pop (1), load (2) or push (3). The stack is four deep.
+
+The loop counter has six bits with a sign, counts towards zero from either side, and stops there. A new
+value can be used as an operand or tested one micro instruction later; the emulator models that delay.
+
+A test sees the result of the micro instruction before it. The sixteen test objects are:
+
+| | | | |
+|---|---|---|---|
+| 0 double zero | 4 last access was a fetch | 8 reserved | 12 ALU bit 11 |
+| 1 loop counter is zero | 5 one out | 9 reserved | 13 ALU bit 15, the sign |
+| 2 interrupt request | 6 spare | 10 overflow | 14 ALU result is zero |
+| 3 restricted mode | 7 earlier result | 11 carry | 15 machine is stopped |
+
+## One micro instruction
+
+`CPU.TickCpu()` runs one micro instruction, or reads the next machine instruction. A stopped ND-110 or ND-120 does
+neither. A micro instruction works through the word in four steps:
+
+1. The A and B operands are selected and the source is put on the internal data bus.
+2. The ALU computes.
+3. The command is carried out.
+4. The condition is tested and the sequencer finds the next address.
+
+## From a machine instruction to its micro code
+
+When a machine instruction has ended, the next one is read from the address in P. Its top ten bits plus 6000
+octal are the micro address where its micro code starts, so there are 1024 entry points from 6000 to
+7777. The ND-100 uses a PROM instead.
+
+## Interrupts and traps
+
+Sixteen trap vectors lead to micro addresses 0-17 octal. Vectors 0-15 octal, for example page fault and
+protect violation, are taken at once. Vector 16, the panel and the 20 ms clock, and vector 17, an
+interrupt to a higher program level, wait until the current machine instruction has ended.
+
+The interrupt controller is two Am2914 chips, modelled with their own instruction set, which the micro code
+reaches with the command `EPIC`.
+
+## Making micro code
+
+The assembler is not in this repository. The `.uc` sources, the assembler and the token definitions are in
+the [NDMicroAsm](https://github.com/RetroCoreLabs/NDMicroAsm) repository. This repository holds copies of
+what it makes: a `.CODE` image, a `.LISTING.TXT` and a `.SYMBOLS.TXT` for each CPU in
+`src/ND100MicroCpu.Core/microcode`.
+
+## Looking at it while it runs
+
+- [`ndmicrocli`](https://github.com/RetroCoreLabs/ND100MicroCpu/blob/main/src/ND100MicroCpu.Cli/README.md)
+  steps micro instructions, stops at a micro address, traces one machine instruction and prints micro words
+  as readable pseudo code.
+- The Micro Debugger page of the
+  [web emulator](https://github.com/RetroCoreLabs/ND100MicroCpu/blob/main/src/ND100MicroCpu.Web/README.md)
+  steps through the listing.
+- [`ndmicrodebug`](https://github.com/RetroCoreLabs/ND100MicroCpu/blob/main/src/ND100MicroCpu.Debugger/README.md)
+  lets another program step machine instructions, read and write memory, and record which micro words
+  were run. It has no breakpoints.

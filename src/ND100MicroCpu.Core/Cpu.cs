@@ -25,17 +25,17 @@ namespace ND100MicroCpu.Core
 
 
     /// <summary>
-    /// The ND-110/ND-120 CPU at micro code level: fetches 64-bit micro words from the control store and executes them in four phases, driving the ALU, the register file, memory, the interrupt system, the UART and the panel.
+    /// The ND-100, ND-110 or ND-120 CPU at micro code level: fetches 64-bit micro words from the control store and executes them in four phases, driving the ALU, the register file, memory, the interrupt system, the UART and the panel.
     /// </summary>
     /// <remarks>
-    /// The main loop is in ExecuteMicroCode; the micro code itself comes from the .CODE images the NDMicroAsm assembler builds from the RASK and DELILAH listings.
+    /// The main loop is in ExecuteMicroCode; the micro code itself comes from the .CODE images the NDMicroAsm assembler makes. The ND-100 runs its micro instructions in Cpu.Nd100.cs.
     /// </remarks>
     public partial class CPU
     {
         #region Variables 
 
         /// <summary>
-        /// What CPU type are we emulating (110 or 120)
+        /// What CPU type are we emulating (ND-100, ND-100/CX, ND-110 or ND-120)
         /// </summary>
         CPUType cpuType = CPUType.ND110;
 
@@ -153,7 +153,7 @@ namespace ND100MicroCpu.Core
         /// The memory to use, or null to create a new one.
         /// </param>
         /// <param name="cpu_type">
-        /// ND-110 or ND-120.
+        /// ND-100, ND-100/CX, ND-110 or ND-120.
         /// </param>
         /// <param name="InstallationNumber">
         /// The installation number the back-wiring PROM returns to VERSN.

@@ -14,7 +14,7 @@ using static ND100MicroCpu.Core.Enums;
 namespace ND100MicroCpu.Core
 {
     /// <summary>
-    /// One decoded 64-bit ND-110/ND-120 micro word: every field as a property, filled by <see cref="DecodeMicroCode"/>.
+    /// One decoded 64-bit micro word: every field as a property, filled by <see cref="DecodeMicroCode"/> or, for the ND-100, <see cref="DecodeNd100MicroCode"/>.
     /// </summary>
     /// <remarks>
     /// Bit numbers in the member descriptions are micro word bits as the ND-110 and ND-120 Microprogrammer's Guide (ND-06.031.1 EN) numbers them, 63 down to 0.

@@ -1,6 +1,8 @@
 # ND-110 Single Step Microcode Mechanism
 
 How the ND-110 CPU executes exactly one macro-instruction at a time, derived from microcode analysis of `ND-110-RASK.LISTING.TXT`.
+The micro addresses are those of the ND-110; the ND-100 and the ND-120 have their own listings in
+`src/ND100MicroCpu.Core/microcode`.
 
 ## Overview
 

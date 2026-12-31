@@ -1,15 +1,15 @@
 # ndmicrocli - the ND-100/ND-110/ND-120 micro code command line
 
 An interactive console front-end on the working `ND100MicroCpu.Core` emulator core, with pseudo-C
-("english") microcode output. It boots the real DELILAH / DELILAH-L microcode through the
-CPU self-test, single-steps microcode, runs single macro instructions to completion, and
+("english") microcode output. It boots the real microcode of the ND-100, ND-100/CX, ND-110 (RASK) or
+ND-120 (DELILAH-L) through the CPU self-test, single-steps microcode, runs single macro instructions to completion, and
 renders any control-store word as readable C-like pseudo code.
 
 **Why it exists:** the sibling `ND120CPUEMU` repo (a from-scratch Verilog-faithful ND-120
 emulator) has a core that fails CPU self-test TEST 7 and never boots. This CLI migrates the
 useful parts of that project's console — the interactive command set and the
-`Microcode2Pseudo` renderer — onto the `ND100MicroCpu.Core` core in this repo, which boots both
-ND-110 and ND-120 microcode cleanly to the first macro-instruction FETCH.
+`Microcode2Pseudo` renderer — onto the `ND100MicroCpu.Core` core in this repo, which boots the
+microcode of all four CPUs cleanly to the first macro-instruction FETCH.
 
 ## How to run
 
@@ -19,8 +19,9 @@ From the repository root:
 # Start the CLI (default CPU type: ND-120 / DELILAH-L microcode)
 dotnet run --project src\ND100MicroCpu.Cli
 
-# Start with ND-110 microcode instead
+# Start with ND-110 or ND-100 microcode instead
 dotnet run --project src\ND100MicroCpu.Cli -- --nd110
+dotnet run --project src\ND100MicroCpu.Cli -- --nd100
 ```
 
 From anywhere else, use the full path to the project file:
@@ -50,7 +51,7 @@ Command-line arguments:
 | `--nd120` | Same as default, explicit |
 | `--nd100` | ND-100 CPU type, loads the micro code of card 3033S |
 | `--nd100cx` | ND-100/CX CPU type, loads the micro code of card 3033E |
-| `--nd110` | ND-110 CPU type, loads the DELILAH (ND-110) microcode |
+| `--nd110` | ND-110 CPU type, loads the RASK microcode |
 
 ## Build and test
 
@@ -171,9 +172,52 @@ Buffer Register) and jumps to CS 000170, which moves the DBR onto the IDB and in
 then finishes with CONTINUE (fetch the next macro instruction at P) — and the
 `// actual:` comments confirm the real loaded value 012345 arriving in A.
 
+### The same on the ND-100
+
+An ND-100 fetches the next instruction with its own micro code, in the last words of the current
+one. So a trace is longer, and P is one ahead when the instruction is done; the tool says so and
+gives the address of the next instruction separately. Real captured output, started with `--nd100`:
+
+```text
+ND> runit 172403 A=2 P=2000
+set A = 000002
+set P = 002000
+mem[002000] = 172403 (opcode)
+--- microcode trace (opcode fetched from 002000) ---
+CS 000225:
+  IDB = SignExtend(GPR); // GPR sign-extended
+  A = IDB + RegA;
+  JMP 00021;
+  // actual: IDB=000003  A: 000002->000005
+CS 000021:
+  IDB = DBR; // Data Buffer Register
+  P = O_B + ;
+  GPR = IDB; // load General Purpose Register
+  WAIT; // for the end of the request that is under way
+  IR = IDB; // MAPJ, the next jump goes through the mapping PROM or to an interrupt
+  JMP 00016;
+  // actual: IDB=051047  P: 002001->002002
+CS 000016:
+  Z = O_Q & ;
+  READ(PageTable, IDB); // RDRQ, instruction fetch
+  JMP 00000;
+  // actual: IDB=002002
+--- 3 microcode steps ---
+executed one instruction; next FETCH at P=002001
+
+regs: P=002002 A=000005 D=000000 T=000000 X=000000 B=000000 L=000000
+(P is one ahead: the ND-100 has already fetched the next instruction)
+STS=000000
+```
+
+The jump in the last word goes where the mapping PROM sends it, not to 00000. Two known faults of the
+rendering, on every CPU type: an operation with a missing operand, such as `P = O_B + ;`, stands for
+"plus 1" or "with 0"; and a conditional word shows its own false branch instead of the one an earlier
+word has set.
+
 ### How jumps are rendered (VECTOR bit / dispatch / fall-through)
 
-The sequencing output follows the real hardware semantics (microword bit 25, the VECTOR
+This section is about the ND-110 and the ND-120. The sequencing output follows the real hardware semantics (microword bit 25, the VECTOR
 bit, as implemented in `ND100MicroCpu.Core\Cpu.cs` and `MicroCode.cs`):
 
 - `JMP 00170;` — direct jump: the full 13-bit target comes straight from the microword.
@@ -287,8 +331,8 @@ Key `ND100MicroCpu.Core` APIs used: `cpu.TickCpu()`, `cpu.StepMicroCode()`, `cpu
 `LatchMap`, `cpu.hw.mac.FETCH`, `cpu.hw.alu.ReadRegisterE` / `WriteRegisterE`,
 `cpu.memory.ReadPhysicalMemory` / `WritePhysicalMemory`, `cpu.hw.cs.Read` +
 `MicroCode.DecodeMicroCode`, and `cpu.UnitTest_FetchAndExecute` (the debugger API behind
-`runi`). The breakpoint-aware `s!` uses `cpu.UnitTest_SetStop(false)` because the STOP
-flip-flop's setter is internal to the CPU library.
+`runi`). The breakpoint-aware `s!` starts a stopped CPU with `cpu.StartIfStopped()` and stops at
+`cpu.AtInstructionStart`; `cpu.NextInstructionAddress` is the address of the next instruction on every CPU type.
 
 ## Tests
 
@@ -298,11 +342,10 @@ flip-flop's setter is internal to the CPU library.
 - Renders all 2538 loaded DELILAH-L microcode words as pseudo-C without crashing.
 - `runi` executes real instructions and the register results are asserted
   (SAA/AAA argument instructions with known outcomes).
+- `runi`, `runit` and `s!` on both ND-100 cards, with the register results and the next address.
 - Breakpoint add/list/remove/clear, and a deterministic breakpoint-hit test for `s!`.
 
 ```powershell
 dotnet test src\tests\ND100MicroCpu.Cli.Tests\ND100MicroCpu.Cli.Tests.csproj -nodeReuse:false
 ```
-
-## History / design notes
 

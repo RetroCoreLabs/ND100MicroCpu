@@ -3,16 +3,19 @@
 **Date:** 2026-07-11 / 2026-07-12
 **Test program:** INSTRUCTION-B (204384B, issued 83.11.01) — Norsk Data's own CPU
 instruction verification program, embedded in the emulator as
-`ND110Support\FileLoader\BPUN_Binary\Instructions.cs` and started with `0!` from OPCOM.
+`src\ND100MicroCpu.Core\Support\FileLoader\BPUN_Binary\Instructions.cs` and started with `0!` from OPCOM.
 **Result:** all 14 test areas accounted for — 13 pass their level-1 test runs, SEGMENT's
-restart proven to be correct ND-110 behavior. Full suite: **194/194 green**.
+restart proven to be correct ND-110 behavior. Full suite then: **194/194 green**.
+
+This is the record of the campaign on the ND-110. The areas run on the ND-100 cards too, in
+`src\tests\ND100MicroCpu.Core.Tests\Nd100\TestNd100InstructionVerify.cs`.
 
 Everything in this document is **verified** against one of these ground-truth sources
 (no guesses; where behavior could not be verified it is explicitly marked):
 
 | Source | Used for |
 |---|---|
-| `ND110Compile\uCode\ND-110-RASK.LISTING.TXT` | microcode control flow (CS addresses cited below) |
+| `src\ND100MicroCpu.Core\microcode\ND-110-RASK.LISTING.TXT` | microcode control flow (CS addresses cited below) |
 | ND-06.031.1EN ND-110/ND-120 Microprogrammer's Guide (a PDF kept, uncommitted, next to the ND-100 film in the AnimationVideos repository: `films\nd100-microword\*.pdf`) | LDLC/LCOUNT/command token semantics |
 | ND-120 DELILAH Verilog (`Verilog` in the nd-120 repository) | LCZ comparator, ALU control gates |
 | nd100x C reference via `Emulated.Tests\ND100\ND100_ByteInstructionTests.cs` in the RetroCore repository | MOVB/MOVBF/BFILL end-state semantics |
@@ -27,7 +30,7 @@ Per-area testing instead of the all-in-one `RUN` command (user's suggestion): ea
 program's special commands (`ARGUMENT`, `SEQUENCE`, `STACK`, …) runs one instruction
 group's tests on level 1 and prints `== END OF TEST ==` on success or `*** ERROR` /
 `"..." FAILED (...)` lines on failure. The harness
-(`TestND110\Boot\TestInstructionVerifyAreas.cs`) boots to OPCOM, starts the program,
+(`src\tests\ND100MicroCpu.Core.Tests\Boot\TestInstructionVerifyAreas.cs`) boots to OPCOM, starts the program,
 types the command, waits for the level-1 result, then sends ESC to abort the endless
 level loop.
 
@@ -69,7 +72,7 @@ repeat (condition-false) passes — matching the token's own definition
 (`ND110Tokens.cs`: "COUNT LOOP-COUNTER : IF FALSE 'RETURN'&'HOLD'"). LCZ-terminated
 loops are unaffected (decrement at LC=0 was already a no-op).
 
-**Regression test:** `TestND110\NDCPU\TestProgramLevels.cs` —
+**Regression test:** `src\tests\ND100MicroCpu.Core.Tests\NDCPU\TestProgramLevels.cs` —
 `MstPid_EntersLevel1_AndWaitReturnsToLevel0` distills the exact SAAOP scenario
 (IRW / TRR PIE / ION / MST PID → level 1 runs SAA+WAIT → back to level 0 with saved
 P = WAIT+1, read back via IRR).
@@ -131,7 +134,7 @@ already sees LC=0 and would shift left.)
 **Fix (`MIC.cs`):** UP0 is re-sampled once per microinstruction in `clockLZ0` from the
 pre-count counter value — the same one-cycle pipeline as LCZ.
 
-**Regression tests:** `TestND110\NDCPU\TestShiftSAD.cs` — SADOP/SAD2OP/SAD4OP mirrors
+**Regression tests:** `src\tests\ND100MicroCpu.Core.Tests\NDCPU\TestShiftSAD.cs` — SADOP/SAD2OP/SAD4OP mirrors
 plus internal-link checks, and a `[Explicit]` micro-trace diagnostic.
 
 ---
@@ -150,7 +153,7 @@ explicitly (TRR/MCL STS). Any non-overflowing ROP was silently clearing it.
 
 **Fix:** `O := OVERFLOW_OUT || O`.
 
-**Regression tests:** `TestND110\NDCPU\TestPrivilegedRegisters.cs` — full
+**Regression tests:** `src\tests\ND100MicroCpu.Core.Tests\NDCPU\TestPrivilegedRegisters.cs` — full
 TRR/TRA/MST/MCL ladders for PID, PIE and STS (the STS ladder includes the exact
 `COPY SZ DA` between checks). Note: the PID/PIE ladders passed *before* this fix —
 proof that the area's failure was STS, not the Am2914 paths.
@@ -190,7 +193,7 @@ dest X=062121 T=007776 (4094 bytes) — and 062121, the FOUND value, is the dest
 `Cpu.InternalExecuteMicroCode` with the pre-modification counter value; the three
 `A,LC` / `B,LC` operand-select cases read the latch instead of the live counter.
 
-**Regression tests:** `TestND110\NDCPU\TestByteString.cs` — MOVB reference semantics
+**Regression tests:** `src\tests\ND100MicroCpu.Core.Tests\NDCPU\TestByteString.cs` — MOVB reference semantics
 (always-skip return, min(srcLen,destLen), D/T end state per the nd100x C reference)
 plus the exact 954-into-4094-byte area case with canary words. This fix also made the
 STACK area pass (INIT/ENTER/LEAVE/ELEAV use LC-indexed register access too).
@@ -295,7 +298,7 @@ the control-store address, the **symbol** from `ND-110-RASK.SYMBOLS.TXT`
 (portable across microcode generations - DELILAH addresses differ, labels
 mostly match), register deltas and the RASK source line. The detail window
 arms at the first instruction executed on a test level (PIL 1-9). Generator:
-`TestND110\Boot\InstructionVerifyTraceGenerator.cs`
+`src\tests\ND100MicroCpu.Core.Tests\Boot\InstructionVerifyTraceGenerator.cs`
 (`dotnet test --filter "Name~GenerateTrace"`).
 
 **Known remaining gaps (documented, not regressions):**

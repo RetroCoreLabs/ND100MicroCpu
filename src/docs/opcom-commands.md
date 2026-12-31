@@ -1,6 +1,8 @@
 # ND-110 OPCOM (MOPC) Commands Reference
 
-Extracted from microcode listing `ND110Compile/uCode/ND-110-RASK.LISTING.TXT`.
+Extracted from microcode listing `src/ND100MicroCpu.Core/microcode/ND-110-RASK.LISTING.TXT`.
+The micro addresses are those of the ND-110; the ND-100 and the ND-120 have their own listings in
+`src/ND100MicroCpu.Core/microcode`.
 
 The ND-110 MOPC (Micro Operator Communication) is a built-in operator console implemented entirely in microcode. It communicates via the CPU's UART serial port. MOPC runs during the 20ms timer interrupt (MS20) or when the CPU is in STOP mode, processing characters from the terminal.
 
@@ -819,7 +821,7 @@ The emulator's `COMM,SIOC` handler in Cpu.cs extracts UART configuration from IO
 Default state (IOControl = 0): 7-bit word length, parity enabled (7E1 terminal mode).
 After DVACT's IOX 303 = 4005: 8-bit word length, parity disabled (8N1 binary loader mode).
 
-Files modified: `ND110CPU/Uart.cs`, `ND110CPU/Cpu.cs`.
+The code is in `Uart.cs` and `Cpu.cs` of `src/ND100MicroCpu.Core`.
 
 ### Example: Python Transfer Script
 

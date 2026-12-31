@@ -17,7 +17,7 @@ namespace ND100MicroCpu.Core
 
 
     /// <summary>
-    /// Contains the 64KW with MicroCode for the ND-110 CPU
+    /// Contains the 64KW with MicroCode for the CPU
     /// </summary>
     public class ControlStore
     {

@@ -20,8 +20,8 @@ dotnet run --project src\ND100MicroCpu.Debugger -- --nd100 # ND-100, card 3033S 
 
 The server boots the CPU through its self-test with INSTRUCTION-B loaded, then listens for gRPC
 on port 9000 (HTTP/2); `--port <n>` picks another port. `--nd100`, `--nd100cx`, `--nd110` and `--nd120` pick the CPU and with it the micro code; a
-comparison run against both tells whether an instruction behaves the same on the two machines.
-The ND-120 boot takes longer because its self-test runs the full master-clear wait.
+comparison run against several tells whether an instruction behaves the same on those machines. Start one
+server per CPU, each on its own port, to compare them side by side.
 
 The ND-100 fetches the next instruction before the current one is done. The server hides that: `Step`
 returns the address of the instruction that runs next, as on the other CPUs, and an instruction that a client
@@ -40,18 +40,23 @@ name gets `Service is unimplemented` on every call, because protobuf-net.Grpc wo
 derive the name from the client's own namespace. With no client connected the keyboard still goes to the emulated console:
 PageUp and PageDown switch the micro code log on and off, Home clears the screen.
 
-If a serial port named COM11 can be opened the server also attaches a real ND-110/CX over its
-OPCOM console at 9600 bps, for parity checks against real hardware; without the port it says so
-and carries on with the emulator alone.
+The server listens on all network addresses of the computer, without a password. It logs to
+`%LOCALAPPDATA%/trace/file-trace.txt`, or to `file-trace.<process number>.txt` when another program holds that
+file. The log has no size limit.
+
+If a serial port named COM11 can be opened the server opens it at 9600 bps, for the OPCOM console of a
+real ND-110/CX; without the port it says so and carries on. The keys F1 and F2, which switched
+between the real machine and the emulator, only print a line in this version: every operation is
+answered by the emulator.
 
 ## The operations
 
 | Operation | What it does |
 |---|---|
 | `Sync` | Loads D, P, B, L, A, T, X and STS into the current program level |
-| `Step` | Runs a number of macro instructions and returns the registers; can also return every memory access the instructions made |
+| `Step` | Runs a number of macro instructions and returns the registers, with P as the address of the next instruction; can also return every memory access the instructions made |
 | `ReadMemory`, `WriteMemory` | One word, physical or through a page table |
 | `ClearMemory` | Zeroes a range of physical memory, so a comparison starts from a clean image |
 
 `ndmicrodebug-client` (the `ND100MicroCpu.Debugger.Client` project) is the smallest possible client:
-it connects, steps once and prints P.
+it connects, steps once and prints the address of the next instruction.

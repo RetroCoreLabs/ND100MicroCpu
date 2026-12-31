@@ -1,12 +1,12 @@
 # The back-wiring PROM / installation number (VERSN, IDBS,INR = 35 octal)
 
-**Repo:** this repository, ND100MicroCpu (the ND-110/ND-120 *microcode interpreter* — the
+**Repo:** this repository, ND100MicroCpu (the ND-100/ND-110/ND-120 *microcode interpreter* — the
 "oracle" that RetroCore's ND-100/ND-110 test suite validates against).
 
 **Scope:** what the back-wiring PROM is, how the `VERSN` instruction reads it out of the
 microcode, and — importantly — **what this interpreter does and does not model**.
 
-Every claim below is either (a) quoted from a file with `file:line`, or (b) explicitly tagged
+Every claim below is either (a) quoted from a named file (for this repository with the member, because line numbers move), or (b) explicitly tagged
 **INFERENCE**. Nothing else is asserted.
 
 ---
@@ -111,7 +111,7 @@ backplane schematic (none was found)"*). Companion doc:
 
 `COMM,LDPIL` is documented in this repo as *not* taking effect immediately:
 
-> `src\ND100MicroCpu.Core\Enums.cs:22-26`
+> `src\ND100MicroCpu.Core\Enums.cs`, `Commands.LDPIL`
 > *"Latch the upper byte of the STS register from the upper byte of IDB. The new PIL will not be
 > available as the A-operand until the next microinstruction has been completed."*
 
@@ -171,10 +171,10 @@ lacks the signature is functionally identical to "no PROM fitted".
 
 ### 6.1 IDB source 35 *is* decoded, but it is a stub
 
-The enum entry exists: `src\ND100MicroCpu.Core\Enums.cs:609-614`
+The enum entry exists: `src\ND100MicroCpu.Core\Enums.cs`, `IDBSource`
 (`/// 35 oct ... Read installation number` -> `RINR`).
 
-The dispatch in `LatchDataToIDB` handles it — `src\ND100MicroCpu.Core\Cpu.cs:3468-3470`:
+The dispatch in `LatchDataToIDB` handles it — `src\ND100MicroCpu.Core\Cpu.cs`:
 
 ```csharp
 case IDBSource.RINR: // Read installation number
@@ -184,39 +184,38 @@ case IDBSource.RINR: // Read installation number
 
 `INSTALLATION_NUMBER` is a single **16-bit constant**, not an array:
 
-- `Cpu.cs:29` — `readonly ushort INSTALLATION_NUMBER = 1234;`
-- `Cpu.cs:129,133-137` — the constructor takes `byte InstallationNumber = 0` and only overwrites
+- `Cpu.cs` — `readonly ushort INSTALLATION_NUMBER = 1234;`
+- `Cpu.cs` — the constructor takes `byte InstallationNumber = 0` and only overwrites
   the field when it is non-zero, with the comment *"Set unique installation number. Normally read
   from a chip on the backplane."*
 
 **No caller in the solution passes a value.** Every construction site uses the default:
-`ND110Machine\Program.cs:22`, `ND110Machine\TheMachine.cs:17`,
-`ND110Debugger\ND110DebuggerServer\Machine.cs:13` (this is the one the oracle server uses),
-`ND110Cli\CliEngine.cs:37`, and all `TestND110` sites. So in practice
+`ND100MicroCpu.Machine`, `ND100MicroCpu.Debugger` (this is the one the oracle server uses),
+`ND100MicroCpu.Cli`, `ND100MicroCpu.Web`, and all tests. So in practice
 `INSTALLATION_NUMBER` is **always 1234 decimal = 0x04D2 = 002322 octal**.
 
 ### 6.2 There is no PROM, no array, no PIL addressing
 
-- There is **no 16-byte array** anywhere in `ND110CPU\`.
+- There is **no 16-byte array** anywhere in `ND100MicroCpu.Core`.
 - `IDBSource.RINR` **never reads PIL**. The byte index is simply not part of the computation.
 - Consequently the whole `LDPIL` / restore dance in CS 22-24 is executed faithfully as *STS
   manipulation*, but has **zero effect on the value returned at CS 23**.
 
 ### 6.3 Is `COMM,LDPIL` modelled? Yes — but with no settle delay
 
-`Cpu.cs:1346-1356` implements `Commands.LDPIL` as an immediate write of the IDB high byte into
+`Cpu.cs` implements `Commands.LDPIL` as an immediate write of the IDB high byte into
 the STS high byte (`hw.alu.LoadSTS_Hi(hw.idb.ReadHI())`, and
-`ND110CPU\BUFALU.cs:144-148` for `LoadSTS_Hi`). The A-operand PIL selectors read the **live**
-`hw.alu.PIL` with no pipeline latch (`Cpu.cs:2991` for `A,PIL`, `Cpu.cs:3019` for `A,PIL XRF`) —
-contrast `A,LC`, which *does* use a pipelined latch (`Cpu.cs:3008`, `hw.mic.LC_operand`).
+`BUFALU.cs` for `LoadSTS_Hi`). The A-operand PIL selectors read the **live**
+`hw.alu.PIL` with no pipeline latch (`Execute_1_LatchInternalBus`, for `A,PIL` and `A,PIL XRF`) —
+contrast `A,LC`, which *does* use a pipelined latch (`hw.mic.LC_operand`).
 
 So the interpreter does **not** reproduce the "new PIL not available until the next
-microinstruction has completed" behaviour described in its own `Enums.cs:24`. In this
+microinstruction has completed" behaviour described in its own `Enums.cs`. In this
 interpreter, `LDPIL` is visible immediately.
 
 ### 6.4 `COMM,SLOW` is a no-op
 
-`Cpu.cs:1592-1596`: `case Commands.SLOW:` has a `// TODO` and an empty body. This is harmless
+`Cpu.cs`: `case Commands.SLOW:` has a `// TODO` and an empty body. This is harmless
 for correctness here (it only controls microcycle length), but it means the rev-L fix word is
 executed as a pure delay slot with no observable effect.
 
@@ -258,14 +257,14 @@ the oracle must first be taught the PROM (§7).
 
 ## 7. Recommendation (NOT implemented — see §8)
 
-Minimal, behaviour-preserving-by-default change to `ND110CPU`:
+Minimal, behaviour-preserving-by-default change to `ND100MicroCpu.Core`:
 
-1. Replace `readonly ushort INSTALLATION_NUMBER` (`Cpu.cs:29`) with a
+1. Replace `readonly ushort INSTALLATION_NUMBER` (`Cpu.cs`) with a
    `readonly byte[] installationProm = new byte[16];`.
 2. Seed it in the constructor with a **valid default image**: `SYSNO` in bytes 0/1,
    `HWINFO(2)` in bytes 2/3, `NLEGU` in byte 4, and — mandatory — the signature
    `0x55AA` (52652 octal) in bytes 6/7, so `GCPUNR` accepts it.
-3. Change `Cpu.cs:3469` to index by the *current* PIL nibble:
+3. Change the `IDBSource.RINR` case to index by the *current* PIL nibble:
    `hw.idb.Latch(hw.alu.PIL & 0x0F ...)`. Using the **current** PIL (rather than a
    requested-byte register) is what reproduces the hardware bug, and is exactly what SINTRAN's
    level-0-7 loop expects.
@@ -275,7 +274,7 @@ Minimal, behaviour-preserving-by-default change to `ND110CPU`:
    and should be done separately, behind a flag, with the full test suite re-run.
 5. Widen the constructor parameter (it is currently `byte InstallationNumber`, which cannot even
    express a 16-bit SYSNO) and plumb it through `TheMachine` / `CliEngine` /
-   `ND110DebuggerServer\Machine.cs` so an image can be configured.
+   the debugger's `Machine` so an image can be configured.
 
 Steps 1-3 change the value `VERSN` returns in `D` (from constant 1234 to a PROM byte). That is a
 **behaviour change to the oracle** and must be coordinated with RetroCore before landing.
@@ -295,13 +294,13 @@ repo is in use by RetroCore's test suite; §7 is a proposal only.
 
 | Claim | Source |
 |---|---|
-| VERSN microcode, ND-110 | `ND110Compile\uCode\ND-110-RASK.LISTING.TXT:105-128` |
-| VERSN microcode + rev-L `COMM,SLOW` fix | `ND110Compile\uCode\ND-120-DELILAH-L.LISTING.TXT:108-130` |
-| `LDPIL` settle wording | `ND110CPU\Enums.cs:22-26` |
-| `RINR` = IDB source 35 | `ND110CPU\Enums.cs:609-614` |
-| `RINR` stub implementation | `ND110CPU\Cpu.cs:3468-3470`, field at `Cpu.cs:29` |
-| `LDPIL` implementation | `ND110CPU\Cpu.cs:1346-1356`, `ND110CPU\BUFALU.cs:144-148` |
-| `SLOW` no-op | `ND110CPU\Cpu.cs:1592-1596` |
+| VERSN microcode, ND-110 | `src\ND100MicroCpu.Core\microcode\ND-110-RASK.LISTING.TXT:105-128` |
+| VERSN microcode + rev-L `COMM,SLOW` fix | `src\ND100MicroCpu.Core\microcode\ND-120-DELILAH-L.LISTING.TXT:108-130` |
+| `LDPIL` settle wording | `src\ND100MicroCpu.Core\Enums.cs`, `Commands.LDPIL` |
+| `RINR` = IDB source 35 | `src\ND100MicroCpu.Core\Enums.cs`, `IDBSource.RINR` |
+| `RINR` stub implementation | `src\ND100MicroCpu.Core\Cpu.cs`, `LatchDataToIDB` and `INSTALLATION_NUMBER` |
+| `LDPIL` implementation | `src\ND100MicroCpu.Core\Cpu.cs`, `case Commands.LDPIL`; `BUFALU.cs`, `LoadSTS_Hi` |
+| `SLOW` no-op | `src\ND100MicroCpu.Core\Cpu.cs`, `case Commands.SLOW` |
 | `RINRN` / IDBS=35 in hardware | `Verilog\DECODE-GateArray\DGA\circuit\DECODE_DGA_IDBS.v:32` in the nd-120 repository |
 | PIL out / INR in on B-plug | `Verilog\CPU-BOARD-3202\circuit\ND3202D.v:83,89` in the nd-120 repository |
 | B-plug pin mapping | `Verilog\ND120_CORE.v:748` in the nd-120 repository |

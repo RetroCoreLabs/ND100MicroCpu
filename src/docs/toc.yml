@@ -4,7 +4,7 @@
   href: Backwiring-PROM-Installation-Number.md
 - name: INSTRUCTION-VERIFY Test Campaign — Emulator Bugs Found and Fixed
   href: INSTRUCTION-VERIFY-Test-Campaign.md
-- name: ND-110/ND-120 Microcode Technical Details
+- name: Microcode Technical Details
   href: microcode-details.md
 - name: The ND-100 in this emulator
   href: ND100-Hardware.md

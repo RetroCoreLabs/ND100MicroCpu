@@ -16,7 +16,7 @@ original ND-100 is here with two of its CPU cards, the 3033S and the 3033E of th
 
 **[API documentation](https://retrocorelabs.github.io/ND100MicroCpu/)** - generated from the XML docs by `.github/workflows/docs.yml`.
 
-[Applications](#the-applications) · [Quick start](#quick-start) · [Building](#building-from-source) · [About the ND-110 and ND-120](#about-the-nd-110-and-nd-120)
+[Applications](#the-applications) · [Quick start](#quick-start) · [Building](#building-from-source) · [About the ND-100 family](#about-the-nd-100-family)
 
 **Latest builds:** https://github.com/RetroCoreLabs/ND100MicroCpu/releases/latest
 
@@ -40,9 +40,9 @@ exact timing of an interrupt, come out as the emulator's author guessed them.
 
 This emulator takes the other road. It models the hardware the micro code runs on, the ALU and
 its register file, the sequencer, the memory management, the two Am2914 interrupt chips, the UART
-and the panel, and then runs the real RASK and DELILAH micro code on it. Whatever the micro code
-does is what the emulator does. That makes it slow and makes it the reference: the RetroCore ND-100
-emulator and the nd-120 Verilog model are both checked against it, through the gRPC debugger and
+and the panel, and then runs the real micro code on it: the PROM contents of two ND-100 cards, RASK for
+the ND-110 and DELILAH-L for the ND-120. Whatever the micro code does is what the emulator does. That
+makes it slow and makes it the reference: the RetroCore ND-100 emulator and the nd-120 Verilog model are both checked against it, through the gRPC debugger and
 the reference traces in this repository.
 
 ## What you can use it for
@@ -66,15 +66,16 @@ No tagged release yet; `VersionPrefix` is 0.1.0.
   [The ND-100 in this emulator](src/docs/ND100-Hardware.md).
 - Test suite: 365 tests, all passing (measured 31 December 2026 on net11.0). The core suite boots
   the machine many times and takes several minutes.
-- The web emulator builds and runs; its publish needs the `wasm-tools` workload.
-- The gRPC debugger builds and serves; the real-hardware serial link (OPCOM over COM11) was last
-  used in 2023 and is not covered by tests.
+- The web emulator runs all four CPUs; the ND-100 and the ND-100/CX were tried in Chrome on 31 December
+  2026. It has no automated tests. Its publish needs the `wasm-tools` workload.
+- The gRPC debugger serves all four CPUs, with tests for each. Its serial link to a real ND-110 (OPCOM
+  over COM11) was last used in 2023; the keys that switch to it are disconnected in this version.
 
 ## Prerequisites
 
 | # | Requirement | Needed for | How to check |
 |---|---|---|---|
-| P1 | .NET SDK 10.0.302 or a later 10.0 feature band (`src/global.json`) | building | `dotnet --list-sdks` |
+| P1 | .NET SDK 11.0.101 or a later 11.0 feature band (`src/global.json`) | building | `dotnet --list-sdks` |
 | P2 | PowerShell 7 or newer | `build.ps1` and the `eng` scripts | `$PSVersionTable.PSVersion` |
 | P3 | The `wasm-tools` workload | publishing the web emulator only | `dotnet workload list` |
 
@@ -122,26 +123,32 @@ rules the build enforces and what the test suite does.
 ## Current limitations
 
 - **ND-100 without display panel and cache.** The operator communication runs on the terminal.
+- **ND-100 details taken from the ND-120.** No drawing of the ND-100 CPU card has been read; what that
+  concerns is listed in [The ND-100 in this emulator](src/docs/ND100-Hardware.md).
 - **Speed.** Every macro instruction costs tens of micro cycles, each fully modelled; the emulator
-  is for understanding and checking, not for running SINTRAN at speed.
+  is for understanding and checking, not for running SINTRAN at speed. An ND-100 at the operator
+  prompt ran at about 140,000 micro instructions a second in the browser.
 - **Peripherals.** The bus carries the floppy in binary-load mode, the paper tape reader and a
   floppy DMA controller; there is no disk, no network and no second terminal.
 - **The ND-110 debugger page of the web emulator** lost its assemble-and-run panel in the move;
   the macro assembler it used was a prebuilt binary whose source is not in this repository, and
-  nobody knew whether it had ever worked, so it was dropped (2026-10-18). The page keeps registers,
-  memory and stepping. The ANTLR-based ND-100 assembler in the older RetroCore tree may be looked
-  at for this later; nothing is planned.
+  nobody knew whether it had ever worked, so it was dropped (2026-10-18). The page shows the registers,
+  but its Step, Run, Reset and breakpoint buttons only move a marker in a text; they do not reach the
+  CPU. Use the Micro Debugger page, `ndmicrocli` or `ndmicrodebug` to step. The ANTLR-based
+  ND-100 assembler in the older RetroCore tree may be looked at for this later; nothing is planned.
+- **Titles in the web emulator** say ND-110 whichever CPU is picked. The CPU box in the menu shows the
+  real choice.
 - **The web emulator has no public site.** The old repository deployed it as an Azure Static Web
   App; that was not carried over, and no workflow here publishes it (`docs.yml` publishes only the
   API site). Run it locally with `dotnet run --project ND100MicroCpu.Web`.
 
-## About the ND-110 and ND-120
+## About the ND-100 family
 
 Norsk Data was a Norwegian computer maker, in business from 1967 into the early 1990s, and the
 ND-100 family was its 16-bit minicomputer line, run with the SINTRAN III operating system in
 universities, industry and the military across Europe. The ND-110 and the ND-120 were its later
-CPUs: microprogrammed, with the instruction set implemented by micro code in a control store, and
-with the paging, the sixteen program levels and the interrupt system that made SINTRAN a
+CPUs. All of them are microprogrammed, with the instruction set implemented by micro code in a control
+store, and with the paging, the sixteen program levels and the interrupt system that made SINTRAN a
 multi-user system. The micro code listings survive, and running them is the most faithful way to
 emulate the machines.
 

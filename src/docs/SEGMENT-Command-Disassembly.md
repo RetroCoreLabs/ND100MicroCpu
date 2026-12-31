@@ -1,7 +1,7 @@
 # INSTRUCTION-B "SEGMENT" Command — Annotated Disassembly
 
 **Program:** INSTRUCTION-B (204384B, 83.11.01), image embedded in
-`ND110Support\FileLoader\BPUN_Binary\Instructions.cs`, loaded at address 0.
+`src\ND100MicroCpu.Core\Support\FileLoader\BPUN_Binary\Instructions.cs`, loaded at address 0.
 **Date of analysis:** 2026-07-12.
 
 **Evidence tags used below:**

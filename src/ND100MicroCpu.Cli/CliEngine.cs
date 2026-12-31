@@ -12,12 +12,12 @@ using static ND100MicroCpu.Core.Enums;
 namespace ND100MicroCpu.Cli
 {
     /// <summary>
-    /// The shared command logic for the ND-110/120 microcode CLI, mirroring the design of the
+    /// The shared command logic for the ND-100/110/120 microcode CLI, mirroring the design of the
     /// old ND120CPUEMU SimulatorEngine: every method returns a <see cref="string"/> instead of
     /// writing to the console, so the same logic is driven by both the interactive REPL
     /// (<see cref="Program"/>) and the unit tests.
     ///
-    /// It drives the WORKING ND100MicroCpu.Core (which boots ND-110 and ND-120 through self-test), and
+    /// It drives the WORKING ND100MicroCpu.Core (which boots all four CPU types through self-test), and
     /// adds the two things ND100MicroCpu.Core itself lacks: an interactive front-end and the pseudo-C
     /// "english" microcode output (<see cref="Microcode2Pseudo"/>).
     /// </summary>

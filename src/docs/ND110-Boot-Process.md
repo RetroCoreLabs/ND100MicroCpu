@@ -1,5 +1,8 @@
 # ND-110 Microcode Boot Process
 
+This page is about the ND-110. The ND-100 has other micro addresses and another interrupt entry, see
+[The ND-100 in this emulator](ND100-Hardware.md).
+
 ## Overview
 
 This document describes the complete boot process of the ND-110 minicomputer as implemented in microcode (`ND-110-RASK.uc`). The boot process starts from power-on/master clear and ends with the CPU executing loaded program code. There are two distinct loader paths depending on the device type selected via the ALD (Automatic Load Description) thumbwheel switch.
@@ -438,38 +441,30 @@ sequenceDiagram
 
 ## Emulator Implementation Status
 
-The microcode boot flow is executed by the emulator in `ND110CPU`. The microcode itself (loaded into ControlStore) contains all the logic — MACL, PANVC, ALDVC, MASS, ETLO1 are all microcode routines, not C# code.
+The microcode boot flow is executed by the emulator in `ND100MicroCpu.Core`. The microcode itself (loaded into ControlStore) contains all the logic — MACL, PANVC, ALDVC, MASS, ETLO1 are all microcode routines, not C# code.
 
 ### What works
 
-| Component | Emulator File | How It Works |
+| Component | Where | How It Works |
 |:---|:---|:---|
 | MACL vector dispatch | `Cpu.cs` | Microcode at address 0 executes normally |
-| Panel interrupt (trap 0x0E) | `CpuInternals.cs:246` | `Panel_OnPanelInterruptEvent()` → `SetTrap(0x0E)` |
-| IDBS,PANEL | `Cpu.cs:2928` | Returns `panel.InterruptVector` |
-| IDBS,ALD | `Cpu.cs:2901` | Returns ALD register with ND-110/ND-120 bit manipulation |
-| COMM,LDLC | `Cpu.cs:1267` | Loads 6-bit signed loop counter from IDB |
-| T,JMPAOPR | `Cpu.cs:792-799` | `(jmpAddress & 0x1FF0) \| (A_Operand & 0x0F)` — handles PANVC and ALDVC dispatch |
-| MIC stack (PUSH/POP/RETURN) | `MIC.cs:290-336` | 4-level hardware stack for subroutine calls |
-| Loop Counter as A/B operand | `Cpu.cs:2525,2483` | `loopCounter & 0x0F` feeds into ALU operands |
-| EAUTO~ flag | `Uart.cs:59` | Controls MACL → STOP vs MACL → ALD path |
+| Panel interrupt (trap 0x0E) | `CpuInternals.cs` | `Panel_OnPanelInterruptEvent()` → `SetTrap(0x0E)` |
+| IDBS,PANEL | `Cpu.cs` | Returns `panel.InterruptVector` |
+| IDBS,ALD | `Cpu.cs` | Returns ALD register with ND-110/ND-120 bit manipulation |
+| COMM,LDLC | `Cpu.cs` | Loads 6-bit signed loop counter from IDB |
+| T,JMPAOPR | `Cpu.cs` | `(jmpAddress & 0x1FF0) \| (A_Operand & 0x0F)` — handles PANVC and ALDVC dispatch |
+| MIC stack (PUSH/POP/RETURN) | `MIC.cs` | 4-level hardware stack for subroutine calls |
+| Loop Counter as A/B operand | `Cpu.cs`, `MIC.cs` | The low four bits of the counter feed into the ALU operands, one micro instruction late |
+| EAUTO~ flag | `Uart.cs` | Controls MACL → STOP vs MACL → ALD path |
+| IOX and IDENT | `Cpu.cs`, `NDBus/NDBus.cs` | Go out on the I/O bus; the device that owns the address answers. No device gives an IOX error interrupt |
+| Binary load from floppy or paper tape | `NDBus/NdBinaryLoadDevice.cs` | The console command `1560$` or `400$` loads a BPUN image, byte by byte, with the microcode's own loader |
+| Floppy DMA controller | `NDBus/NdFloppyDma.cs` | Present as a bus device, with autoload |
 
-### Where boot breaks
+### What is not there
 
-| Component | Emulator File | Issue |
-|:---|:---|:---|
-| **IOX instruction** | `Cpu.cs:2028` | Stub — logs `"@@IOX"` and sets IOX Error interrupt |
-| **IDENT instruction** | `Cpu.cs:2017` | Stub — no device identification |
-| **I/O Bus** | Not implemented | No bus routing IOX addresses to controllers |
-| **Device controllers** | Not implemented | No floppy, SMD, SCSI, or HDLC emulation |
-| **ALD default value** | `Registers.cs:158` | Initialized to 0 — no boot device selected |
-
-### Where execution stops
-
-```
-MACL ✓ → PANEL/LOAD ✓ → ALDLO ✓ → ALDVC ✓ → LOAD1 ✓ → MASS/ETLO1 ✓
-  → First IOXG call → COMM,IOX ✗ (stub, sets IOX Error) → Boot fails
-```
+- No SMD, SCSI or HDLC controller, so the mass storage loads described below have nothing to load from.
+- ALD is 0 after a reset: no boot device is selected. The console machine and the web emulator load a program
+  with the console command instead.
 
 ---
 
@@ -1792,11 +1787,12 @@ After the DMA controller finishes its autoload, the ETLO1 loop in the CPU microc
 
 | File | Description |
 |:---|:---|
-| `ND110Compile\uCode\ND-110-RASK.uc` | Full microcode source (17,676 lines) |
-| `ND110Compile\uCode\ND-110-RASK.DETAILS.TXT` | Symbol/address reference table |
-| `ND110Compile\uCode\ND-110-RASK.LISTING.TXT` | Assembled listing with addresses |
-| `ND110CPU\Cpu.cs` | CPU emulator — IOX stub at line 2028, JMPAOPR at line 792 |
-| `ND110CPU\MIC.cs` | Microinstruction Controller — loop counter, stack, sequencing |
-| `ND110CPU\Uart.cs` | UART — EAUTO~ flag at line 59 |
-| `ND110CPU\Panel.cs` | Panel buttons and interrupt generation |
-| `ND110CPU\Registers.cs` | CPU registers including ALD at line 96 |
+| `ND-110-RASK.uc` in the NDMicroAsm repository | Full microcode source (17,676 lines) |
+| `ND-110-RASK.DETAILS.TXT` in the NDMicroAsm repository | Symbol/address reference table |
+| `src\ND100MicroCpu.Core\microcode\ND-110-RASK.LISTING.TXT` | Assembled listing with addresses |
+| `src\ND100MicroCpu.Core\Cpu.cs` | CPU emulator — commands, data bus sources, jumps |
+| `src\ND100MicroCpu.Core\MIC.cs` | Microinstruction Controller — loop counter, stack, sequencing |
+| `src\ND100MicroCpu.Core\Uart.cs` | UART — EAUTO~ flag |
+| `src\ND100MicroCpu.Core\Panel.cs` | Panel buttons and interrupt generation |
+| `src\ND100MicroCpu.Core\Registers.cs` | CPU registers including ALD |
+| `src\ND100MicroCpu.Core\NDBus` | The I/O bus and its devices |

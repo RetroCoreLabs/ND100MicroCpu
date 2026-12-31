@@ -27,9 +27,10 @@ Everything the build needs is on nuget.org; there is no local package feed.
 
 ### The test suite
 
-`dotnet test` runs 276 tests. The `Boot` fixtures boot the emulated machine through its micro code
+`dotnet test` runs 365 tests. The `Boot` fixtures boot the emulated machine through its micro code
 self-test and run Norsk Data's own INSTRUCTION-B verification program area by area; that is the
-proof the CPU is right, and it takes a few minutes. The `[Explicit]` tests are tools, not checks:
+proof the CPU is right. The `Nd100` fixtures do the same for the two ND-100 cards and add the paging
+test program. The whole run takes six minutes or more. The `[Explicit]` tests are tools, not checks:
 they write the reference traces in `src/docs/traces` for the nd-120 Verilog project to diff
 against, and they are run by name when those traces need regenerating.
 
@@ -130,7 +131,7 @@ table linking its own README, install before build-from-source, licence last.
     measured something, put the number in the message.
  3. `.\src\build.ps1` passes, including the tests, before you open the pull request.
  4. Say in the pull request what you verified and how. "Tests pass" on its own is not useful;
-    "INSTRUCTION-B's SHIFT area still passes on both CPU types, 276 tests, all green" is.
+    "INSTRUCTION-B's SHIFT area still passes on all four CPU types, 365 tests, all green" is.
  5. If something is still broken or unfinished, say so plainly. A known gap that is written down
     is fine. One that is hidden is not.
 

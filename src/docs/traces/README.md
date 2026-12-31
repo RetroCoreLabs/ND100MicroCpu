@@ -59,7 +59,7 @@ Each file has a header, then one `###` section per macro instruction:
   output latch `F`, general-purpose shift register `GPR`, loop counter `LC`.
 - **Micro rows**, one per microinstruction executed by that macro instruction:
   - `csar` — ND-110 RASK control-store address (**not portable** to ND-120)
-  - `symbol` — from `ND110Compile\uCode\ND-110-RASK.SYMBOLS.TXT`: exact label,
+  - `symbol` — from `ND100MicroCpu.Core\microcode\ND-110-RASK.SYMBOLS.TXT`: exact label,
     or `LABEL+n` (octal offset from the nearest preceding label). **This is the
     portable cross-reference**: the ND-120 DELILAH listing has different
     addresses but (mostly) the same routine labels.
@@ -80,12 +80,13 @@ instruction count to `== END OF TEST ==`, and the console output.
 ## Regenerating
 
 ```powershell
-dotnet test TestND110\TestND110CPU.csproj --filter "Name~GenerateTrace"
+# from src
+dotnet test tests\ND100MicroCpu.Core.Tests -nodeReuse:false --filter "Name~GenerateTrace"
 # or a single area:
-dotnet test TestND110\TestND110CPU.csproj --filter "Name~GenerateTrace" --filter "Name~ARGUMENT"
+dotnet test tests\ND100MicroCpu.Core.Tests -nodeReuse:false --filter "Name~GenerateTrace&Name~ARGUMENT"
 ```
 
-Generator: `TestND110\Boot\InstructionVerifyTraceGenerator.cs` ([Explicit],
+Generator: `tests\ND100MicroCpu.Core.Tests\Boot\InstructionVerifyTraceGenerator.cs` ([Explicit],
 one `[TestCase]` per area). Knobs: `MACRO_CAP` (detailed instructions, 400) and
 `TICK_CAP` in the same file.
 
