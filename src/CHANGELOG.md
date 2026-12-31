@@ -20,6 +20,8 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 
 ### Changed
 
+- The terminal page of the web emulator is new: the console follows the size of the window with room for 80 by 24
+  characters, scrolls back a few hundred lines, and takes pasted text. Lamps and operator commands are beside it.
 - Renamed from NDMicroCpu to ND100MicroCpu, after the CPU family it belongs to: the repository, the
   projects and namespaces, the console machine's program file and the documentation site. The gRPC
   service keeps its old name on the wire, so existing clients still connect.

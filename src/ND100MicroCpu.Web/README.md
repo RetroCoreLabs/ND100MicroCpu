@@ -34,7 +34,7 @@ The browser must support WebAssembly exception handling; an older one stops at t
 | Registerfile, ALU, Interrupts | The register file per program level, the ALU internals and the two Am2914 chips, live |
 | RAM | The physical memory |
 | ND-110 Debugger | The registers. A mock-up on every CPU type: its Step, Run, Reset and breakpoint buttons only move a marker in a text and do not reach the CPU |
-| Terminal | Power, reset, and the console of the running machine |
+| Terminal | The console of the running machine, 80 characters by 24 lines or more, with power, reset, lamps and the usual operator commands |
 | Floppy | Floppy controller 1 with unit 0 and unit 1, and the Norsk Data software archive. Search the archive, insert a floppy and start it, run one program from it, or use an image of your own (floppy image or BPUN). Choose the floppy card with DMA or the older one without. A floppy that was written to can be saved. `?disk=<id>` opens the page with a floppy of the archive |
 
 The CPU type (ND-100, ND-100/CX, ND-110 or ND-120) is chosen in the preferences panel of the navigation menu and

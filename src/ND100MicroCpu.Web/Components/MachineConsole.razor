@@ -1,19 +1,23 @@
-@* The console of the machine: click it, then type. Used beside the floppy drives, so that a start can be followed. *@
+@* The console of the machine: click it, then type. On the terminal page it fills the window, beside the floppy units it
+   shows how a start goes. *@
 @inject IAppService appService
 @inject IJSRuntime JSRuntime
-@implements IDisposable
+@implements IAsyncDisposable
 
-<div class="nd-console">
+<div class="nd-console @(Fill ? "fill" : "")">
     <div class="nd-console-bar">
         <span class="nd-lamp @(appService.PowerOn ? "on" : "")"></span>
         <span>Console</span>
         <span class="nd-console-state">@State</span>
         <MudSpacer />
         <Repeat Items="Commands" TItem="string" Context="command">@CommandKey(command)</Repeat>
+        @ChildContent
         <button class="nd-key" title="Turns the machine on or off" @onclick="TogglePower">@(appService.PowerOn ? "Power off" : "Power on")</button>
     </div>
-    <pre class="nd-screen" tabindex="0" @ref="_screen" @onkeydown="OnKey" @onkeydown:preventDefault="true"
-         aria-label="Console of the machine. Click here and type.">@Text<span class="nd-cursor"> </span></pre>
+    <div class="nd-screen-frame">
+        <pre class="nd-screen" tabindex="0" @ref="_screen"
+             aria-label="Console of the machine. Click here and type.">@appService.ConsoleText<span class="nd-cursor"> </span></pre>
+    </div>
 </div>
 
 @code {
@@ -23,15 +27,32 @@
     [Parameter]
     public string[] Commands { get; set; } = [];
 
+    /// <summary>
+    /// More buttons for the bar above the screen.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// True takes all the height there is and sizes the characters so that 80 by 24 of them fit.
+    /// </summary>
+    [Parameter]
+    public bool Fill { get; set; }
+
+    /// <summary>
+    /// True types capital letters, which is what the operator commands and most programs expect.
+    /// </summary>
+    [Parameter]
+    public bool Capitals { get; set; } = true;
+
     private RenderFragment CommandKey(string command) =>
         @<button class="nd-key" disabled="@(!appService.PowerOn)" title="Types @command and Enter"
                  @onclick="@(() => appService.TypeOnConsole(command + "\r"))">@command</button>;
 
     private ElementReference _screen;
-    private string _shown = "";
+    private string? _shown;
     private IJSObjectReference? _module;
-
-    private string Text => appService.ConsoleText.Replace("\0", "").Replace("\a", "");
+    private DotNetObjectReference<MachineConsole>? _self;
 
     private string State
     {
@@ -39,30 +60,45 @@
         {
             if (!appService.PowerOn) return "off";
             string state = appService.Cpu.hw.cpu_regs.STOP ? "stopped" : "running";
-            return appService.CpuTicksPerSecond > 0 ? $"{state}, {appService.CpuTicksPerSecond / 1000} kHz" : state;
+            long hertz = appService.CpuTicksPerSecond;
+            if (hertz <= 0) return state;
+            return hertz >= 1_000_000 ? $"{state}, {hertz / 1_000_000.0:0.0} MHz" : $"{state}, {hertz / 1000} kHz";
         }
     }
 
     protected override void OnInitialized() => appService.OnMachineBatch += Refresh;
-
-    public void Dispose() => appService.OnMachineBatch -= Refresh;
 
     // The machine runs on a timer of its own.
     private void Refresh() => InvokeAsync(StateHasChanged);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_shown == appService.ConsoleText) return;
-        _shown = appService.ConsoleText;
         try
         {
-            _module ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./script/archive.js");
-            await _module.InvokeVoidAsync("scrollToEnd", _screen);
+            if (firstRender)
+            {
+                _self = DotNetObjectReference.Create(this);
+                _module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./script/archive.js");
+                await _module.InvokeVoidAsync("attachConsole", _screen, _self);
+                if (Fill) await _screen.FocusAsync();
+            }
+
+            string text = appService.ConsoleText;
+            if (_module is null || ReferenceEquals(_shown, text)) return;
+            _shown = text;
+            await _module.InvokeVoidAsync("followText", _screen);
         }
         catch (JSException e)
         {
-            Console.Error.WriteLine("The console does not follow the text: " + e.Message);
+            Console.Error.WriteLine("The console has no keyboard or does not follow the text: " + e.Message);
         }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        appService.OnMachineBatch -= Refresh;
+        if (_module is not null) await _module.DisposeAsync();
+        _self?.Dispose();
     }
 
     /// <summary>
@@ -72,13 +108,9 @@
 
     private void TogglePower() => appService.SetPower(!appService.PowerOn);
 
-    private void OnKey(KeyboardEventArgs e)
-    {
-        string key = e.Key;
-        if (key == "Enter") appService.TypeOnConsole("\r");
-        else if (key == "Escape") appService.TypeOnConsole("\u001b");
-        else if (key is "Backspace" or "Delete") appService.TypeOnConsole("\u007f");
-        else if (key.Length == 1 && e.CtrlKey && char.IsAsciiLetter(key[0])) appService.TypeOnConsole(((char)(key[0] & 0x1F)).ToString());
-        else if (key.Length == 1 && !e.CtrlKey && !e.AltKey && !e.MetaKey) appService.TypeOnConsole(key.ToUpperInvariant());
-    }
+    /// <summary>
+    /// Types on the machine; called by the screen for each key and for pasted text.
+    /// </summary>
+    [JSInvokable]
+    public void TypeText(string text) => appService.TypeOnConsole(Capitals ? text.ToUpperInvariant() : text);
 }

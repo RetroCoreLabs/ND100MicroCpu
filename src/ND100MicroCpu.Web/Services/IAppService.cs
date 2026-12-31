@@ -140,17 +140,48 @@ namespace ND100MicroCpu.Web.Services
         /// </summary>
         public CPU Cpu { get => _cpu; }
 
-        string _consoleText = "";
+        // Lines kept for scrolling back. They are cut in lumps, so that a program that prints a lot does not cut at
+        // every line.
+        private const int ConsoleLines = 400;
+        private const int ConsoleLinesOver = 100;
+
+        private readonly System.Text.StringBuilder _console = new System.Text.StringBuilder();
+        private string? _consoleText;
+        private int _consoleLines;
+
         /// <summary>
-        /// The text the console has printed, trimmed to the last lines.
+        /// The text the console has printed: the last few hundred lines, each ended by a line feed.
         /// </summary>
-        public string ConsoleText
+        public string ConsoleText => _consoleText ??= _console.ToString();
+
+        /// <summary>
+        /// Empties the console screen. The machine does not notice.
+        /// </summary>
+        public void ClearConsole()
         {
-            get => _consoleText;
-            set
-            {
-                _consoleText = TruncateConsoleText(value);
-            }
+            _console.Clear();
+            _consoleLines = 0;
+            _consoleText = null;
+        }
+
+        private void PrintOnConsole(string text)
+        {
+            for (int i = 0; i < text.Length; i++) PrintOnConsole(text[i]);
+        }
+
+        // NUL and DEL are fill characters, the bell makes no mark, and the line feed alone starts a new line here.
+        private void PrintOnConsole(char c)
+        {
+            if (c is '\0' or '\a' or '\r' or '\u007f') return;
+            _consoleText = null;
+            _console.Append(c);
+            if (c != '\n' || ++_consoleLines < ConsoleLines + ConsoleLinesOver) return;
+
+            string all = _console.ToString();
+            int cut = 0;
+            for (int i = ConsoleLines; i < _consoleLines; i++) cut = all.IndexOf('\n', cut) + 1;
+            _console.Remove(0, cut);
+            _consoleLines = ConsoleLines;
         }
 
         /// <summary>
@@ -470,13 +501,13 @@ namespace ND100MicroCpu.Web.Services
             {
                 _reachedOpcomSincePower = false;
                 _cpu.ResetCpu();
-                _consoleText += "POWER ON\r\n";
+                PrintOnConsole("POWER ON\r\n");
                 EnsureTicker();
                 _cpuLoop!.Start();
             }
             else
             {
-                _consoleText += "POWER OFF\r\n";
+                PrintOnConsole("POWER OFF\r\n");
                 _cpuLoop?.Stop();
             }
         }
@@ -486,7 +517,7 @@ namespace ND100MicroCpu.Web.Services
         {
             _reachedOpcomSincePower = false;
             _cpu.ResetCpu();
-            _consoleText += "Reset\r\n";
+            PrintOnConsole("Reset\r\n");
         }
 
         /// <summary>
@@ -540,45 +571,7 @@ namespace ND100MicroCpu.Web.Services
             // FETCH flag does not: on the ND-100 it is up for one micro instruction at a time.
             if (out_char == '#') _reachedOpcomSincePower = true;
 
-            byte b = (byte)out_char;
-            //if ((b >= 31) || (b == 13) || (b == 10)) // filter none printable
-            {
-                _consoleText += out_char;
-                _consoleText = TruncateConsoleText(_consoleText);
-            }
-        }
-
-        /// <summary>
-        /// Keeps only the last lines of the console text so the page stays fast.
-        /// </summary>
-        /// <param name="consoleText">
-        /// The whole console text.
-        /// </param>
-        /// <returns>
-        /// The text with the oldest lines dropped.
-        /// </returns>
-        public string TruncateConsoleText(string consoleText)
-        {
-            // Define the maximum number of "\r\n" occurrences allowed
-            int maxNewLines = 24;
-
-            // Split the string into an array of lines using "\r\n" as the delimiter
-            string[] lines = consoleText.Split(new[] { "\r\n" }, StringSplitOptions.None);
-
-            // Check if the number of lines exceeds the maximum allowed
-            if (lines.Length > maxNewLines)
-            {
-                // Remove excess lines from the beginning of the array
-                int linesToRemove = lines.Length - maxNewLines;
-                string[] kept = new string[maxNewLines];
-                Array.Copy(lines, linesToRemove, kept, 0, maxNewLines);
-                lines = kept;
-            }
-
-            // Join the remaining lines back together with "\r\n" as the separator
-            string truncatedText = string.Join("\r\n", lines);
-
-            return truncatedText;
+            PrintOnConsole(out_char);
         }
 
         /// <summary>

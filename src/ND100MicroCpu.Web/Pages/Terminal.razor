@@ -1,267 +1,142 @@
 @page "/Terminal"
-@inject IJSRuntime JSRuntime
 @inject IAppService appService
-@implements IAsyncDisposable
-
-
-@if (!appService.IsInitialized)
-{
-    <MudAlert Severity="Severity.Error">Initializtion via INDEX page not executed. Terminal cannot continue</MudAlert>
-}
-
-<style>
-    .text-area-printer-font {
-        border: 2px solid #333;
-        background-color: #222;
-        color: #bbb;
-        font-family: "Courier New", Courier, monospace;
-        font-size: 14px;
-        line-height: 16px;
-        padding: 8px;
-    }
-
-</style>
+@inject IJSRuntime JSRuntime
+@implements IDisposable
 
 <PageTitle>Terminal</PageTitle>
-<MudText Typo="Typo.h3" GutterBottom="true">Terminal</MudText>
 
+<div class="nd-terminal">
+    <div class="nd-terminal-main">
+        <MachineConsole @ref="_console" Fill="true" Capitals="_capitals">
+            <button class="nd-key @(_capitals ? "on" : "")" aria-pressed="@(_capitals ? "true" : "false")" title="Types capital letters, as the operator commands need" @onclick="ToggleCapitalsAsync">CAPS</button>
+            <button class="nd-key" title="Copies the text of the console" @onclick="CopyAsync">@_copy</button>
+            <button class="nd-key" title="Empties the screen; the machine does not notice" @onclick="ClearAsync">Clear</button>
+        </MachineConsole>
 
+        <aside class="nd-terminal-side">
+            <section class="nd-panel">
+                <h2>@CpuName</h2>
+                <ul class="nd-lamps">
+                    @Lamp("Running", On && !Stopped, "on", "The CPU runs a program")
+                    @Lamp("Stopped", On && Stopped, "busy", "The CPU is in stop mode")
+                    @Lamp("OPCOM", On && !Control(6), "amber", "The console talks to the operator commands, not to the program")
+                    @Lamp("Self-test passed", On && !Control(4), "on", "The green lamp on the CPU card")
+                    @Lamp("Error", On && !Control(5), "busy", "The red lamp on the CPU card: a master clear is going on, or the self-test failed")
+                </ul>
+                <h3>Interrupts let in</h3>
+                <ul class="nd-lamps">
+                    @Lamp("10: ready to print", On && Control(2), "on", "The console may interrupt on level 10 when it can take a character")
+                    @Lamp("12: key pressed", On && Control(1), "on", "The console may interrupt on level 12 when a key is pressed")
+                    @Lamp("13: clock", On && Control(0), "on", "The real time clock may interrupt on level 13")
+                </ul>
+            </section>
 
-<MudContainer Class="mt-16 px-8" MaxWidth="MaxWidth.False">
-    <MudGrid>
-        <MudItem xs="16">
-            <textarea readonly class="text-area-printer-font" rows="25" cols="80" @bind="appService.ConsoleText"></textarea>
-
-            <MudPaper Elevation="2" class="pa-4">
-                @if (appService.IsInitialized)
+            <section class="nd-panel">
+                <h2>Operator</h2>
+                <div class="nd-operator">
+                    <button class="nd-button" disabled="@(!On)" title="Terminates OPCOM mode" @onclick="@(() => TypeAsync("\u001b"))">ESC</button>
+                    <button class="nd-button" disabled="@(!On)" title="Types STOP and Enter: the CPU goes to stop mode" @onclick="@(() => TypeAsync("STOP\r"))">STOP</button>
+                    <button class="nd-button" disabled="@(!On)" title="Types MACL and Enter: master clear" @onclick="@(() => TypeAsync("MACL\r"))">MACL</button>
+                    <button class="nd-button" disabled="@(!On)" title="The reset button of the machine" @onclick="ResetAsync">Reset</button>
+                </div>
+                @if (appService.Floppy.LabelOf(0) is { } label)
                 {
-                    <br />
-                    <MudButtonGroup>
-
-                        <MudSwitch @bind-Value="@Power" onchange="machinePowerChanged" ThumbIcon="@(_machineON==true ? Icons.Material.Filled.Done : Icons.Material.Filled.Close)" ThumbIconColor="@(_machineON==true ? Color.Success : Color.Error)">Machine power</MudSwitch>
-                        @if (_machineON)
-                        {
-                            <MudButton Class="mr-2" Variant="Variant.Filled" Color="Color.Tertiary" OnClick="onReset">Reset CPU</MudButton>
-                        }
-                    </MudButtonGroup>
-                    @if (_machineON)
-                    {
-                        <MudText Class="ml-2 mt-2" Typo="Typo.caption">CPU speed: @FormatRate(appService.CpuTicksPerSecond) (a long test like BFILL/MOVB runs millions of silent cycles - it is working, not hung)</MudText>
-                    }
+                    <button class="nd-button start" title="Turns the machine on and types 1560$" @onclick="StartFloppyAsync">Start @label.Name</button>
                 }
-            </MudPaper>
+                else
+                {
+                    <a class="nd-hint" href="FloppyDrive">Insert a floppy to start from</a>
+                }
+            </section>
+        </aside>
+    </div>
 
-        </MudItem>
-
-        <MudPaper Elevation="2" style="width: 250px; height: 400px;" class="pa-4">
-            @if (_machineON)
-            {
-                <MudGrid style="padding: 10px;">
-                    <MudItem class="ml-4 mt-4">
-                        <div style="display: flex; align-items: center;">
-                            <MudText style="width: 100px;">MACL</MudText>
-                            @if (!MasterClearEnabled)
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.Brightness1" style="color:rgb(255,0,0)" />
-                            }
-                            else
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.PanoramaFishEye" style="color:rgb(123,255,255)" />
-                            }
-                        </div>
-                    </MudItem>
-
-                    <br />
-
-                    <MudItem class="ml-4 mt-4">
-                        <div style="display: flex; align-items: center;">
-                            <MudText style="width: 100px;">Initialized</MudText>
-                            @if (!InitializationCompleted)
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.Brightness1" style="color:rgb(0,255,0)" />
-                            }
-                            else
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.PanoramaFishEye" style="color:rgb(123,255,255)" />
-                            }
-                        </div>
-                    </MudItem>
-
-                    <br />
-
-                    <MudItem class="ml-4 mt-4">
-                        <div style="display: flex; align-items: center;">
-                            <MudText style="width: 100px;">Opcom</MudText>
-                            @if (!OpComEnabled)
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.Brightness1" style="color:rgb(255,100,0)" />
-                            }
-                            else
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.PanoramaFishEye" style="color:rgb(123,255,255)" />
-                            }
-                        </div>
-                    </MudItem>
-
-                    <br />
-
-                    <MudItem class="ml-4 mt-4">
-                        <div style="display: flex; align-items: center;">
-                            <MudText style="width: 100px;">Running</MudText>
-                            @if (appService.Cpu.hw.cpu_regs.STOP)
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.DoNotDisturbOn" style="color:rgb(255,0,0)" />
-                            }
-                            else
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.Loop" style="color:rgb(0,255,0)" />
-                            }
-                        </div>
-                    </MudItem>
-
-                    <br />
-                    <MudItem class="ml-4 mt-4">
-                        <div style="display: flex; align-items: center;">
-                            <MudText style="width: 100px;">Int 10 (tx)</MudText>
-                            @if (Int10Enabled)
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.Alarm" style="color:rgb(0,255,0)" />
-                            }
-                            else
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.AlarmOff" style="color:rgb(0,0,0)" />
-                            }
-                        </div>
-                    </MudItem>
-                    <br />
-                    <MudItem class="ml-4 mt-4">
-                        <div style="display: flex; align-items: center;">
-                            <MudText style="width: 100px;">Int 12 (rx)</MudText>
-                            @if (Int12Enabled)
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.Alarm" style="color:rgb(0,255,0)" />
-                            }
-                            else
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.AlarmOff" style="color:rgb(0,0,0)" />
-                            }
-                        </div>
-                    </MudItem>
-                    <br />
-                    <MudItem class="ml-4 mt-4">
-                        <div style="display: flex; align-items: center;">
-                            <MudText style="width: 100px;">Int 13 (Clock)</MudText>
-                            @if (Int13Enabled)
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.Alarm" style="color:rgb(0,255,0)" />
-                            }
-                            else
-                            {
-                                <MudIcon Icon="@Icons.Material.Filled.AlarmOff" style="color:rgb(0,0,0)" />
-                            }
-                        </div>
-                    </MudItem>
-                </MudGrid>
-            }
-        </MudPaper>
-    </MudGrid>
-
-    <br />    
-    <ND100MicroCpu.Web.Components.OpComInfo></ND100MicroCpu.Web.Components.OpComInfo>
-</MudContainer>
-
-
-
+    <h2>Operator commands</h2>
+    <OpComInfo />
+</div>
 
 @code {
+    private MachineConsole? _console;
+    private bool _capitals = true;
+    private string _copy = "Copy";
 
-    private DotNetObjectReference<Terminal>? objectReference;
+    private bool On => appService.PowerOn;
+    private bool Stopped => appService.Cpu.hw.cpu_regs.STOP;
 
-    protected override void OnInitialized()
+    private string CpuName => appService.SelectedCpuType switch
     {
-        // Observe the global machine ticker (now owned by the AppService) so this page refreshes
-        // its console + status LEDs while the CPU runs, no matter who powered it on.
-        appService.OnMachineBatch += OnMachineBatch;
+        ND100MicroCpu.Core.Enums.CPUType.ND100 => "ND-100",
+        ND100MicroCpu.Core.Enums.CPUType.ND100CX => "ND-100/CX",
+        ND100MicroCpu.Core.Enums.CPUType.ND120 => "ND-120",
+        _ => "ND-110",
+    };
+
+    // The word the micro code last sent to the control register of the CPU card. Bits 4 and 5 light their lamp when they
+    // are 0; bit 6 is 0 while the console belongs to the operator commands.
+    private bool Control(int bit) => (appService.Cpu.hw.cpu_regs.IOControl & (1 << bit)) != 0;
+
+    private RenderFragment Lamp(string name, bool lit, string colour, string help) =>
+        @<li title="@help"><span class="nd-lamp @(lit ? colour : "")"></span>@name<span class="nd-sr">@(lit ? "on" : "off")</span></li>;
+
+    protected override void OnInitialized() => appService.OnMachineBatch += Refresh;
+
+    public void Dispose() => appService.OnMachineBatch -= Refresh;
+
+    // The machine runs on a timer of its own.
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    // Every button gives the keyboard back to the console.
+    private async Task FocusAsync()
+    {
+        if (_console is not null) await _console.FocusAsync();
     }
 
-    private void OnMachineBatch()
+    private Task TypeAsync(string text)
     {
-        // The ticker fires on a timer thread; marshal the UI refresh onto the render context.
-        InvokeAsync(StateHasChanged);
+        appService.TypeOnConsole(text);
+        return FocusAsync();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private Task ResetAsync()
     {
-        if (firstRender)
-        {
-            objectReference = DotNetObjectReference.Create(this);
-            try
-            {
-                await JSRuntime.InvokeVoidAsync("addKeyListener", objectReference);
-            }
-            catch (JSException e)
-            {
-                Console.Error.WriteLine("The terminal gets no keys, the key listener did not start: " + e.Message);
-            }
-        }
-
+        appService.ResetMachine();
+        return FocusAsync();
     }
 
-    public async ValueTask DisposeAsync()
+    private Task StartFloppyAsync()
     {
-        appService.OnMachineBatch -= OnMachineBatch;
+        appService.StartFloppy();
+        return FocusAsync();
+    }
+
+    private Task ToggleCapitalsAsync()
+    {
+        _capitals = !_capitals;
+        return FocusAsync();
+    }
+
+    private Task ClearAsync()
+    {
+        appService.ClearConsole();
+        return FocusAsync();
+    }
+
+    private async Task CopyAsync()
+    {
         try
         {
-            await JSRuntime.InvokeVoidAsync("removeKeyListener", objectReference);
+            await JSRuntime.InvokeVoidAsync("navigator.clipboard.writeText", appService.ConsoleText);
+            _copy = "Copied";
         }
         catch (JSException e)
         {
-            Console.Error.WriteLine("The terminal's key listener was not removed: " + e.Message);
+            _copy = "Not copied";
+            Console.Error.WriteLine("The browser did not take the text: " + e.Message);
         }
 
-        // Only after the browser has let go of it.
-        objectReference?.Dispose();
+        await FocusAsync();
+        StateHasChanged();
+        await Task.Delay(1500);
+        _copy = "Copy";
     }
-
-
-    // Machine power now lives in the AppService (global). This page just drives it.
-    public bool Power
-    {
-        get => appService.PowerOn;
-        set { appService.SetPower(value); StateHasChanged(); }
-    }
-
-    bool _machineON => appService.PowerOn;
-
-    void onReset()
-    {
-        appService.ResetMachine();
-    }
-
-    // Human-readable CPU throughput (micro-cycles/sec).
-    static string FormatRate(long hz)
-    {
-        if (hz <= 0) return "starting…";
-        if (hz >= 1_000_000) return (hz / 1_000_000.0).ToString("0.0") + " MHz";
-        if (hz >= 1_000) return (hz / 1_000.0).ToString("0") + " kHz";
-        return hz + " Hz";
-    }
-
-
-    [JSInvokableAttribute("OnKeyDown")]
-    public void OnKeyDown(string key)
-    {
-        // handle the key event here
-        //Console.WriteLine("Key pressed: " + key);
-        HandleKey(key, true);
-    }
-    [JSInvokableAttribute("OnKeyUp")]
-    public void OnKeyUp(string key)
-    {
-        // handle the key up event here
-        //Console.WriteLine("Key released: " + key);
-        HandleKey(key, false);
-    }
-
-
 }

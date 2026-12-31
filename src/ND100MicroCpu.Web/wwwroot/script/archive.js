@@ -156,7 +156,35 @@ export function download(name, bytes) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-// Keeps the newest line of the console in view.
-export function scrollToEnd(element) {
-    if (element) element.scrollTop = element.scrollHeight;
+// The keyboard of a console screen. Only the keys the machine gets are taken from the browser: Tab, F5 and the like
+// work as usual, Ctrl+C copies when text is marked, and pasted text is typed.
+const consoleKeys = { Enter: '\r', Escape: '\u001b', Backspace: '\u007f', Delete: '\u007f' };
+
+export function attachConsole(screen, console) {
+    const type = text => console.invokeMethodAsync('TypeText', text);
+    screen.addEventListener('scroll', () => {
+        screen.scrolledBack = screen.scrollHeight - screen.scrollTop - screen.clientHeight > 30;
+    });
+    new ResizeObserver(() => followText(screen)).observe(screen);
+    screen.addEventListener('keydown', e => {
+        let text = consoleKeys[e.key];
+        if (e.key.length === 1 && !e.metaKey) {
+            const control = e.ctrlKey && !e.altKey; // Ctrl+Alt is AltGr, which makes characters such as @ and $
+            if (!control) text = e.altKey && !e.ctrlKey ? undefined : e.key;
+            else if (e.key === 'v' || (e.key === 'c' && String(getSelection()))) return;
+            else if (/^[a-z]$/i.test(e.key) && !e.shiftKey) text = String.fromCharCode(e.key.charCodeAt(0) & 31);
+        }
+        if (text === undefined) return;
+        e.preventDefault();
+        type(text);
+    });
+    screen.addEventListener('paste', e => {
+        e.preventDefault();
+        type(e.clipboardData.getData('text').replace(/\r?\n/g, '\r'));
+    });
+}
+
+// New text and a new window size keep the last line in view, unless the reader has scrolled back.
+export function followText(screen) {
+    if (screen && !screen.scrolledBack) screen.scrollTop = screen.scrollHeight;
 }

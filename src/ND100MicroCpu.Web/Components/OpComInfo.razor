@@ -1,96 +1,97 @@
-﻿<MudExpansionPanels MultiExpansion="true">
+<div class="nd-opcom">
+<MudExpansionPanels MultiExpansion="true">
     <MudExpansionPanel Dense="true" Text="OPERATOR COMMUNICATION FROM THE CONSOLE (OPCOM)">
 
         <p>The operator may communicate directly with the microprogram from the console (terminal no. 1). To do this the CPU must be in OPCOM or STOP mode. The Opcom field will be lit. OPCOM mode may be entered from SINTRAN by entering the @@OPCOM SINTRAN command or by pressing the OPCOM button on the display panel.</p>
         <p>The operator can use these routines to:</p>
         <div>
             <ul>
-                <li>&bull; Load and start the operating system (SINTRAN)</li>
-                <li>&bull; Perform backup and maintenance tasks</li>
-                <li>&bull; Debug programs</li>
+                <li>Load and start the operating system (SINTRAN)</li>
+                <li>Perform backup and maintenance tasks</li>
+                <li>Debug programs</li>
             </ul>
         </div>
         <br />
         <p><strong>NOTE:</strong> All values and addresses in the following description of OPCOM are assumed to be in octal except when explicitly stated otherwise.</p>
-        <p>Commands to the microprogram consist of one or more characters. All characters entered are significant. Spaces are not permitted within commands. The space character itself is interpreted as a command to ignore all previously entered characters. Most commands are interpreted immediately and need not (must not) be ended with carriage return. When a command requires a carriage return, it is shown (‘cr’ sign).</p>
+        <p>Commands to the microprogram consist of one or more characters. All characters entered are significant. Spaces are not permitted within commands. The space character itself is interpreted as a command to ignore all previously entered characters. Most commands are interpreted immediately and need not (must not) be ended with carriage return. When a command requires a carriage return, the table shows the Enter sign.</p>
         <p>The following commands may be used whenever the CPU is in OPCOM mode</p>
 
-        <table style="border-collapse: collapse; border: 2px solid black;">
+        <table>
             <thead>
                 <tr>
-                    <th style="padding: 8px; border: 1px solid black;">Command</th>
-                    <th style="padding: 8px; border: 1px solid black;">Effect</th>
+                    <th>Command</th>
+                    <th>Effect</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
-                    <td style="padding: 8px; border: 1px solid black;">/</td>
-                    <td style="padding: 8px; border: 1px solid black;">Examine memory location or register</td>
+                    <td>/</td>
+                    <td>Examine memory location or register</td>
                 </tr>
                 <tr>
-                    <td style="padding: 8px; border: 1px solid black;">RD<MudIcon Icon="@Icons.Material.Filled.ArrowDownward" Class="mr-2" /> </td>
-                    <td style="padding: 8px; border: 1px solid black;">Dump registers</td>
+                    <td>RD<MudIcon Icon="@Icons.Material.Filled.KeyboardReturn" Size="Size.Small" Class="ml-1" Title="Enter" /> </td>
+                    <td>Dump registers</td>
                 </tr>
                 <tr>
-                    <td style="padding: 8px; border: 1px solid black;">E<MudIcon Icon="@Icons.Material.Filled.ArrowDownward" Class="mr-2" /></td>
-                    <td style="padding: 8px; border: 1px solid black;">Specify physical or virtual address for / command</td>
+                    <td>E<MudIcon Icon="@Icons.Material.Filled.KeyboardReturn" Size="Size.Small" Class="ml-1" Title="Enter" /></td>
+                    <td>Specify physical or virtual address for / command</td>
                 </tr>
                 <tr>
-                    <td style="padding: 8px; border: 1px solid black;">F<MudIcon Icon="@Icons.Material.Filled.ArrowDownward" Class="mr-2" /></td>
-                    <td style="padding: 8px; border: 1px solid black;">Specify the display format</td>
+                    <td>F<MudIcon Icon="@Icons.Material.Filled.KeyboardReturn" Size="Size.Small" Class="ml-1" Title="Enter" /></td>
+                    <td>Specify the display format</td>
                 </tr>
                 <tr>
-                    <td style="padding: 8px; border: 1px solid black;">*</td>
-                    <td style="padding: 8px; border: 1px solid black;">Print the address of the last examined memory location</td>
+                    <td>*</td>
+                    <td>Print the address of the last examined memory location</td>
                 </tr>
                 <tr>
-                    <td style="padding: 8px; border: 1px solid black;">[ESC]</td>
-                    <td style="padding: 8px; border: 1px solid black;">Terminates OPCOM mode. This command has no effect if the CPU is in STOP mode.</td>
+                    <td>[ESC]</td>
+                    <td>Terminates OPCOM mode. This command has no effect if the CPU is in STOP mode.</td>
                 </tr>
                 <tr>
-                    <td style="padding: 8px; border: 1px solid black;">MACL<MudIcon Icon="@Icons.Material.Filled.ArrowDownward" Class="mr-2" /></td>
-                    <td style="padding: 8px; border: 1px solid black;">Master clear (but no microcode load)</td>
+                    <td>MACL<MudIcon Icon="@Icons.Material.Filled.KeyboardReturn" Size="Size.Small" Class="ml-1" Title="Enter" /></td>
+                    <td>Master clear (but no microcode load)</td>
                 </tr>
                 <tr>
-                    <td style="padding: 8px; border: 1px solid black;">STOP<MudIcon Icon="@Icons.Material.Filled.ArrowDownward" Class="mr-2" /></td>
-                    <td style="padding: 8px; border: 1px solid black;">Puts CPU in STOP mode</td>
+                    <td>STOP<MudIcon Icon="@Icons.Material.Filled.KeyboardReturn" Size="Size.Small" Class="ml-1" Title="Enter" /></td>
+                    <td>Puts CPU in STOP mode</td>
                 </tr>
             </tbody>
         </table>
 
         <p>Many of the above commands may require parameters before the commands in order to work. See the description of the individual command for details.</p>
         <p>The following commands are legal only in STOP mode:</p>
-        <table style="border-collapse: collapse; border: 2px solid black;">
+        <table>
             <thead>
                 <tr>
-                    <th style="border: 2px solid black; padding: 8px;">Command</th>
-                    <th style="border: 2px solid black; padding: 8px;">Effect</th>
+                    <th>Command</th>
+                    <th>Effect</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
-                    <td style="border: 2px solid black; padding: 8px;">!</td>
-                    <td style="border: 2px solid black; padding: 8px;">Start program in main memory.</td>
+                    <td>!</td>
+                    <td>Start program in main memory.</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 8px;">Z</td>
-                    <td style="border: 2px solid black; padding: 8px;">Single step instruction.</td>
+                    <td>Z</td>
+                    <td>Single step instruction.</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 8px;">$ or &amp;</td>
-                    <td style="border: 2px solid black; padding: 8px;">Bootstrap load</td>
+                    <td>$ or &amp;</td>
+                    <td>Bootstrap load</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 8px;">.</td>
-                    <td style="border: 2px solid black; padding: 8px;">Set breakpoint</td>
+                    <td>.</td>
+                    <td>Set breakpoint</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 8px;">“</td>
-                    <td style="border: 2px solid black; padding: 8px;">Manual instruction command.</td>
+                    <td>“</td>
+                    <td>Manual instruction command.</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 8px;">#</td>
-                    <td style="border: 2px solid black; padding: 8px;">Start microprogrammed memory test.</td>
+                    <td>#</td>
+                    <td>Start microprogrammed memory test.</td>
                 </tr>
             </tbody>
         </table>
@@ -102,85 +103,85 @@
         <p>The following table shows how the ALD switch setting affects the load operation. The action taken is the same regardless of whether the load was due to an extended power failure, the load commands ($ or &amp;) or the button [LOAD].</p>
 
 
-        <table style="border-collapse: collapse; border: 2px solid black; padding: 5px;">
+        <table>
             <thead>
                 <tr>
-                    <th style="border: 2px solid black; padding: 5px;">ALD</th>
-                    <th style="border: 2px solid black; padding: 5px;">I12 (*4)</th>
-                    <th style="border: 2px solid black; padding: 5px;">Load action (1)</th>
+                    <th>ALD</th>
+                    <th>I12 (*4)</th>
+                    <th>Load action (1)</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">15</td>
-                    <td style="border: 2px solid black; padding: 5px;">0</td>
-                    <td style="border: 2px solid black; padding: 5px;">Note 2</td>
+                    <td>15</td>
+                    <td>0</td>
+                    <td>Note 2</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">14</td>
-                    <td style="border: 2px solid black; padding: 5px;">1560</td>
-                    <td style="border: 2px solid black; padding: 5px;">BPUN load from floppy (1560) and run (*3)</td>
+                    <td>14</td>
+                    <td>1560</td>
+                    <td>BPUN load from floppy (1560) and run (*3)</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">13</td>
-                    <td style="border: 2px solid black; padding: 5px;">20500</td>
-                    <td style="border: 2px solid black; padding: 5px;">Bootstrap load from Winchester disk (500) and run (*3)</td>
+                    <td>13</td>
+                    <td>20500</td>
+                    <td>Bootstrap load from Winchester disk (500) and run (*3)</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">12</td>
-                    <td style="border: 2px solid black; padding: 5px;">21540</td>
-                    <td style="border: 2px solid black; padding: 5px;">Bootstrap load from SMD disk (1540) and run (*3)</td>
+                    <td>12</td>
+                    <td>21540</td>
+                    <td>Bootstrap load from SMD disk (1540) and run (*3)</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">11</td>
-                    <td style="border: 2px solid black; padding: 5px;">400</td>
-                    <td style="border: 2px solid black; padding: 5px;">BPUN load from paper tape (400) and run (*3)</td>
+                    <td>11</td>
+                    <td>400</td>
+                    <td>BPUN load from paper tape (400) and run (*3)</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">10</td>
-                    <td style="border: 2px solid black; padding: 5px;">1600</td>
-                    <td style="border: 2px solid black; padding: 5px;">BPUN load from HDLC (1600) and run (*3)</td>
+                    <td>10</td>
+                    <td>1600</td>
+                    <td>BPUN load from HDLC (1600) and run (*3)</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">9</td>
-                    <td style="border: 2px solid black; padding: 5px;">Run (no load)</td>
-                    <td style="border: 2px solid black; padding: 5px;">(*3)</td>
+                    <td>9</td>
+                    <td>Run (no load)</td>
+                    <td>(*3)</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">8</td>
-                    <td style="border: 2px solid black; padding: 5px;">Run (no load)</td>
-                    <td style="border: 2px solid black; padding: 5px;">(*3)</td>
+                    <td>8</td>
+                    <td>Run (no load)</td>
+                    <td>(*3)</td>
                 </tr>
 
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">7</td>
-                    <td style="border: 2px solid black; padding: 5px;">100000</td>
-                    <td style="border: 2px solid black; padding: 5px;">Note 2</td>
+                    <td>7</td>
+                    <td>100000</td>
+                    <td>Note 2</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">6</td>
-                    <td style="border: 2px solid black; padding: 5px;">101560</td>
-                    <td style="border: 2px solid black; padding: 5px;">Binary load from 1560</td>
+                    <td>6</td>
+                    <td>101560</td>
+                    <td>Binary load from 1560</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">5</td>
-                    <td style="border: 2px solid black; padding: 5px;">120500</td>
-                    <td style="border: 2px solid black; padding: 5px;">Mass storage from 500</td>
+                    <td>5</td>
+                    <td>120500</td>
+                    <td>Mass storage from 500</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">4</td>
-                    <td style="border: 2px solid black; padding: 5px;">121540</td>
-                    <td style="border: 2px solid black; padding: 5px;">Mass storage from 1540</td>
+                    <td>4</td>
+                    <td>121540</td>
+                    <td>Mass storage from 1540</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">3</td>
-                    <td style="border: 2px solid black; padding: 5px;">100400</td>
-                    <td style="border: 2px solid black; padding: 5px;">Binary load from 400</td>
+                    <td>3</td>
+                    <td>100400</td>
+                    <td>Binary load from 400</td>
                 </tr>
                 <tr>
-                    <td style="border: 2px solid black; padding: 5px;">2</td>
-                    <td style="border: 2px solid black; padding: 5px;">101600</td>
-                    <td style="border: 2px solid black; padding: 5px;">Binary load from 1600</td>
+                    <td>2</td>
+                    <td>101600</td>
+                    <td>Binary load from 1600</td>
                 </tr>
 
             </tbody>
@@ -189,9 +190,9 @@
         <br />
         <p>Note 1: The action will be taken if:</p>
         <ul>
-            <li>&bull; $ or &amp; (without preceding value) has been typed</li>
-            <li>&bull; The [LOAD] button has been pressed</li>
-            <li>&bull; The power has been restored and the keyswitch is in the lock position, but the standby power has been lost (extended power failure).</li>
+            <li>$ or &amp; (without preceding value) has been typed</li>
+            <li>The [LOAD] button has been pressed</li>
+            <li>The power has been restored and the keyswitch is in the lock position, but the standby power has been lost (extended power failure).</li>
         </ul>
         <br />
         <p>Note 2: No load. The CPU is put in STOP mode.</p>
@@ -220,12 +221,12 @@
         <p>A memory test routine in the microprogram may be started with the # command. Memory is tested in banks (segments) of 64 Kword. The bank number is entered immediately before the # character.</p>
         <p>A second # character is printed on the console if the test is successful. If an error is found, the test stops and ? is sent to the console. The registers then contain the following information:</p>
         <ul>
-            <li>&bull; T: Failing bits</li>
-            <li>&bull; P: Failing address</li>
-            <li>&bull; D: Error pattern</li>
-            <li>&bull; L: Test pattern</li>
-            <li>&bull; B: Start address</li>
-            <li>&bull; X: Stop address</li>
+            <li>T: Failing bits</li>
+            <li>P: Failing address</li>
+            <li>D: Error pattern</li>
+            <li>L: Test pattern</li>
+            <li>B: Start address</li>
+            <li>X: Stop address</li>
         </ul>
 
     </MudExpansionPanel>
@@ -296,27 +297,27 @@
         
         <br />
         <h6>Examples:</h6>
-        <table style="border: 1px solid black; border-collapse: collapse;">
+        <table>
             <tbody>
                 <tr>
-                    <td style="border: 1px solid black; padding: 5px;">#<u>A/</u>126500</td>
-                    <td style="border: 1px solid black; padding: 5px;">Examine A register on level 0</td>
+                    <td>#<u>A/</u>126500</td>
+                    <td>Examine A register on level 0</td>
                 </tr>
                 <tr>
-                    <td style="border: 1px solid black; padding: 5px;">#<u>7P/</u>140003</td>
-                    <td style="border: 1px solid black; padding: 5px;">Examine P register on level 7</td>
+                    <td>#<u>7P/</u>140003</td>
+                    <td>Examine P register on level 7</td>
                 </tr>
                 <tr>
-                    <td style="border: 1px solid black; padding: 5px;">#<u>7R2/</u>140003</td>
-                    <td style="border: 1px solid black; padding: 5px;">Examine R2 (= P) on level 7</td>
+                    <td>#<u>7R2/</u>140003</td>
+                    <td>Examine R2 (= P) on level 7</td>
                 </tr>
                 <tr>
-                    <td style="border: 1px solid black; padding: 5px;">#<u>I7/</u>030013</td>
-                    <td style="border: 1px solid black; padding: 5px;">Examine PIE register (internal register 7)</td>
+                    <td>#<u>I7/</u>030013</td>
+                    <td>Examine PIE register (internal register 7)</td>
                 </tr>
                 <tr>
-                    <td style="border: 1px solid black; padding: 5px;">#<u>OPR/</u>00100</td>
-                    <td style="border: 1px solid black; padding: 5px;">Examine the OPR pseudo register</td>
+                    <td>#<u>OPR/</u>00100</td>
+                    <td>Examine the OPR pseudo register</td>
                 </tr>
             </tbody>
         </table>
@@ -338,19 +339,19 @@
                     <br />
                     First digit:
                     <ul>
-                        <li>&bull; 0: CPU data is displayed</li>
-                        <li>&bull; 1: DMA data is displayed</li>
-                        <li>&bull; 2: CPU address is displayed</li>
-                        <li>&bull; 3: DMA address is displayed</li>
+                        <li>0: CPU data is displayed</li>
+                        <li>1: DMA data is displayed</li>
+                        <li>2: CPU address is displayed</li>
+                        <li>3: DMA address is displayed</li>
                     </ul>
 
                     <br />
                     Second digit:
                     <ul>
-                        <li>&bull; 0: nothing is displayed</li>
-                        <li>&bull; 1: Read access only is displayed</li>
-                        <li>&bull; 2: Write access only is displayed</li>
-                        <li>&bull; 3: Read and write are displayed</li>
+                        <li>0: nothing is displayed</li>
+                        <li>1: Read access only is displayed</li>
+                        <li>2: Write access only is displayed</li>
+                        <li>3: Read and write are displayed</li>
                     </ul>
 
                     <br />
@@ -386,33 +387,33 @@
         <ul>
             <h6>x - Number representation code</h6>
             <ul>
-                <li>&bull; x = 0 Displayed data is in octal representation. zz has no effect.</li>
-                <li>&bull; x = 1 Displayed data is in unary representation, i.e. 4 of the bits in the displayed data are used to light one out of 16 indicators. zz indicates which 4 bits to decode.</li>
-                <li>&bull; x = 2 Displayed data is in binary representation. zz has no effect.</li>
+                <li>x = 0 Displayed data is in octal representation. zz has no effect.</li>
+                <li>x = 1 Displayed data is in unary representation, i.e. 4 of the bits in the displayed data are used to light one out of 16 indicators. zz indicates which 4 bits to decode.</li>
+                <li>x = 2 Displayed data is in binary representation. zz has no effect.</li>
             </ul>
 
             <br/>
             <h6>y - "Stretch" code.</h6>
             <ul>
-                <li>&bull; y = 0 No stretching</li>
-                <li>&bull; y = 1 Zeros are stretched.</li>
-                <li>&bull; y = 2 Ones are stretched.</li>
-                <li>&bull; Y = 3 Zeros and ones are stretched.</li>
+                <li>y = 0 No stretching</li>
+                <li>y = 1 Zeros are stretched.</li>
+                <li>y = 2 Ones are stretched.</li>
+                <li>Y = 3 Zeros and ones are stretched.</li>
             </ul>
             <br/>
 
             <h6>zz - Lower start bit for unary display.</h6>
             <ul>
-                <li>&bull; zz = 0-24 Position of lowest bit position to be represented in unary representation.</li>
+                <li>zz = 0-24 Position of lowest bit position to be represented in unary representation.</li>
             </ul>
 
             <br/>
             <h6>uu - Display processor maintenance codes (4 bits)</h6>
             <ul>
-                <li>&bull; uu = 1 Display year and month</li>
-                <li>&bull; uu = 2 Inhibit message</li>
-                <li>&bull; uu = 4 Initialize panel processor</li>
-                <li>&bull; uu = 10 (oct) Abort message</li>
+                <li>uu = 1 Display year and month</li>
+                <li>uu = 2 Inhibit message</li>
+                <li>uu = 4 Initialize panel processor</li>
+                <li>uu = 10 (oct) Abort message</li>
             </ul>
         </ul>
 
@@ -428,3 +429,4 @@
 @code {
 
 }
+</div>
