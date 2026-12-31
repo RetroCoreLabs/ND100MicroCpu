@@ -182,7 +182,7 @@ namespace ND100MicroCpu.Core
                     break;
                 default:
                     // Cache clear and cache limit registers: this machine has no cache card.
-                    Logger.Log($"MMM write to register {Utils.Int2Oct(selected & 0x7F)}: {Utils.Int2Oct(value)}", Logger.LogLevel.Machine);
+                    if (Logger.IsLogEnabled(Logger.LogLevel.Machine)) Logger.Log($"MMM write to register {Utils.Int2Oct(selected & 0x7F)}: {Utils.Int2Oct(value)}", Logger.LogLevel.Machine);
                     break;
             }
         }

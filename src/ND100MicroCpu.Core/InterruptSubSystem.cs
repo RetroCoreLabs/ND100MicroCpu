@@ -376,7 +376,7 @@ namespace ND100MicroCpu.Core
         {
             PropagateSignals();
 
-            Logger.Log($"PIC LOSTS bits={Utils.Int2Oct(bits)} (status={bits & 0x7} hiGE={(bits >> 3) & 1} loGE={(bits >> 4) & 1})", Logger.LogLevel.Debug);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Debug)) Logger.Log($"PIC LOSTS bits={Utils.Int2Oct(bits)} (status={bits & 0x7} hiGE={(bits >> 3) & 1} loGE={(bits >> 4) & 1})", Logger.LogLevel.Debug);
 
             // GROUP GATING (2026-07-11): status word layout on the ND-100 is
             //   bit4..3 = group select (01 = low group / pins 0-7, 10 = high group / pins 8-15)
@@ -403,7 +403,7 @@ namespace ND100MicroCpu.Core
             int l_gs = pic_low.Output_GroupSignal ? 1 : 0;
 
             //Debug.WriteLine($"{bitss} HIGH:[I:{h_irq} GS:{h_gs}] LO:[I:{l_irq} GS:{l_gs}]");
-            Logger.Log($"{bitss} HIGH:[I:{h_irq} GS:{h_gs}] LO:[I:{l_irq} GS:{l_gs}]", Logger.LogLevel.Opcodes);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"{bitss} HIGH:[I:{h_irq} GS:{h_gs}] LO:[I:{l_irq} GS:{l_gs}]", Logger.LogLevel.Opcodes);
 
         }
 
@@ -525,7 +525,7 @@ namespace ND100MicroCpu.Core
                     // program's back after it executed IOF.
                     if (instruction == Am2914Instruction.ENIN || instruction == Am2914Instruction.DISIN)
                     {
-                        Logger.Log($"PIC {(instruction == Am2914Instruction.ENIN ? "ION(ENIN)" : "IOF(DISIN)")} CSAR={Utils.Int2Oct(hw.mic.map)}", Logger.LogLevel.Debug);
+                        if (Logger.IsLogEnabled(Logger.LogLevel.Debug)) Logger.Log($"PIC {(instruction == Am2914Instruction.ENIN ? "ION(ENIN)" : "IOF(DISIN)")} CSAR={Utils.Int2Oct(hw.mic.map)}", Logger.LogLevel.Debug);
                     }
                     Exec(instruction);
                     break;

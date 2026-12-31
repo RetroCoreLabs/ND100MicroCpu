@@ -191,7 +191,7 @@ namespace ND100MicroCpu.Core
             // The I/O bus (the "IO BUS" the COMM,IOX handler TODO refers to). Constructed
             // here because it needs physical memory for DMA, which lives on the CPU. Inert
             // until devices are attached, so machines with nothing plugged in are unchanged.
-            iobus = new ND100MicroCpu.Core.NDBus.NDBus(new ND100MicroCpu.Core.NDBus.MemoryDmaBus(memory));
+            iobus = new ND100MicroCpu.Core.NDBus.NDBus(new ND100MicroCpu.Core.NDBus.MemoryDmaBus(memory, DmaOutOfRange));
 
             Clear();
             if (IsNd100) InitializeNd100();
@@ -227,6 +227,14 @@ namespace ND100MicroCpu.Core
             hw.uart?.Reset();
             hw.uart2661?.Reset();
             hw.mic.LatchMap(0);
+
+            // A master clear enters the micro program at address 0 whatever the CPU was doing. A stopped CPU waits
+            // for the next instruction with FETCH up, and would wait there instead of running address 0; a trap or
+            // an interrupt from before must not take the place of the master clear routine either.
+            hw.mac.FETCH = false;
+            _InterruptDetected = false;
+            hw.ClearPanelInterrupt();
+            for (int i = 0; i <= 0x0F; i++) hw.ClearTrapVector(i);
 
             this.Clear();
             if (IsNd100) ResetNd100();
@@ -323,7 +331,7 @@ namespace ND100MicroCpu.Core
         public int UnitTest_FetchAndExecute(ushort address)
         {
 
-            Logger.Log($"UnitTest => Execute instruction at given memory instruction. Address={Utils.Int2Oct(address)}", Logger.LogLevel.Machine);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Machine)) Logger.Log($"UnitTest => Execute instruction at given memory instruction. Address={Utils.Int2Oct(address)}", Logger.LogLevel.Machine);
 
 
             int maxCnt = 100000;
@@ -593,7 +601,7 @@ namespace ND100MicroCpu.Core
                     if (hw.pic.ReadInterruptRequestPin == false) // active low
                     {
 
-                        Logger.Log($"Interrupt detected!", Logger.LogLevel.Machine);
+                        if (Logger.IsLogEnabled(Logger.LogLevel.Machine)) Logger.Log($"Interrupt detected!", Logger.LogLevel.Machine);
                         hw.SetTrap(0x0F); //017 Macro Interrupt 
                     }
                 }
@@ -618,7 +626,7 @@ namespace ND100MicroCpu.Core
                                // (ie dont jmp until macrocode is finished)
                         if (hw.mac.FETCH)
                         {
-                            Logger.Log($"DISPATCH vector=0x0E (panel) liveIRQ={!hw.pic.ReadInterruptRequestPin} picEnabled={hw.pic.InterruptRequestEnabled}", Logger.LogLevel.Debug);
+                            if (Logger.IsLogEnabled(Logger.LogLevel.Debug)) Logger.Log($"DISPATCH vector=0x0E (panel) liveIRQ={!hw.pic.ReadInterruptRequestPin} picEnabled={hw.pic.InterruptRequestEnabled}", Logger.LogLevel.Debug);
                             _InterruptDetected = false;
 
                             hw.mac.FETCH = false;
@@ -643,7 +651,7 @@ namespace ND100MicroCpu.Core
                         // Wait for the FETCH for interrupts (ie dont go to vector until macrocode is finished).
                         if (hw.mac.FETCH)
                         {
-                            Logger.Log($"DISPATCH vector=0x0F (macro int) liveIRQ={!hw.pic.ReadInterruptRequestPin} picEnabled={hw.pic.InterruptRequestEnabled}", Logger.LogLevel.Debug);
+                            if (Logger.IsLogEnabled(Logger.LogLevel.Debug)) Logger.Log($"DISPATCH vector=0x0F (macro int) liveIRQ={!hw.pic.ReadInterruptRequestPin} picEnabled={hw.pic.InterruptRequestEnabled}", Logger.LogLevel.Debug);
                             _InterruptDetected = false;
 
                             hw.mac.FETCH = false;
@@ -653,7 +661,7 @@ namespace ND100MicroCpu.Core
                         }
                         break;
                     default:
-                        Logger.Log($"TRAP detected, Vector = {vector:X2} ", Logger.LogLevel.Machine);
+                        if (Logger.IsLogEnabled(Logger.LogLevel.Machine)) Logger.Log($"TRAP detected, Vector = {vector:X2} ", Logger.LogLevel.Machine);
                         // TRAP, jump to vector (exit macrocode if its executing)
                         hw.mac.FETCH = false;
                         hw.ClearTrapVector(vector);
@@ -740,7 +748,7 @@ namespace ND100MicroCpu.Core
                     lastAddress = hw.mic.map;
                     if (MicroCoverage != null) MicroCoverage[lastAddress] = true;
 
-                    Logger.Log($"LOAD microcode. Address mic={Numeric.Num2Str(lastAddress)} mac={Numeric.Num2Str(hw.mac.fetch_address)} ", Logger.LogLevel.Opcodes);
+                    if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"LOAD microcode. Address mic={Numeric.Num2Str(lastAddress)} mac={Numeric.Num2Str(hw.mac.fetch_address)} ", Logger.LogLevel.Opcodes);
 
                     //if ((hw.mic.map == 0x141) && (hw.mac.fetch_address ==  0x5688)) // mic = 0x13b mac=0x5403
                     //   Console.WriteLine("IOX13");
@@ -791,7 +799,7 @@ namespace ND100MicroCpu.Core
                 }
                 else
                 {
-                    Logger.Log($"LoadMicroCode() failed", Logger.LogLevel.Opcodes);
+                    if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"LoadMicroCode() failed", Logger.LogLevel.Opcodes);
                 }
             }
 
@@ -1508,7 +1516,7 @@ namespace ND100MicroCpu.Core
                     // job, not LDPIL's - see LVSWP at CS 001120-001123 in
                     // ND-110-RASK.LISTING.TXT: reads live STS, ANDs with 170000 (keeps bits
                     // 15-12), ORs in the new level bits, then LDPIL.
-                    Logger.Log($"LDPIL CSAR={Utils.Int2Oct(hw.mic.map)} IDB={Utils.Int2Oct(hw.idb.ReadWord())} STS(before)={Utils.Int2Oct(hw.alu.STS)}", Logger.LogLevel.Debug);
+                    if (Logger.IsLogEnabled(Logger.LogLevel.Debug)) Logger.Log($"LDPIL CSAR={Utils.Int2Oct(hw.mic.map)} IDB={Utils.Int2Oct(hw.idb.ReadWord())} STS(before)={Utils.Int2Oct(hw.alu.STS)}", Logger.LogLevel.Debug);
                     hw.alu.LoadSTS_Hi(hw.idb.ReadHI());
                     break;
                 case Commands.LDGPR:  // Load GPR from IDB
@@ -1572,7 +1580,7 @@ namespace ND100MicroCpu.Core
                             // 06,0 = TBSTR
                             if (this.cpuType != CPUType.ND120)
                             {
-                                Logger.Log($"TBSTR CSAR={Utils.Int2Oct(hw.mic.map)} data={Utils.Int2Oct(hw.idb.ReadLO())} P={Utils.Int2Oct(hw.alu.ReadRegisterE(RegisterEnum.P))} PIL={(hw.alu.STS >> 8) & 0x0F}", Logger.LogLevel.Debug);
+                                if (Logger.IsLogEnabled(Logger.LogLevel.Debug)) Logger.Log($"TBSTR CSAR={Utils.Int2Oct(hw.mic.map)} data={Utils.Int2Oct(hw.idb.ReadLO())} P={Utils.Int2Oct(hw.alu.ReadRegisterE(RegisterEnum.P))} PIL={(hw.alu.STS >> 8) & 0x0F}", Logger.LogLevel.Debug);
                                 hw.uart.TransmitDataStrobe(hw.idb.ReadLO());
                             }
                             // 06,0 = in ND-120, spare
@@ -1586,13 +1594,13 @@ namespace ND100MicroCpu.Core
                             // 06,2 = LDPANC
                             // load lower byte of IDB into the panel processor FIFO.
                             hw.panel.LoadFifo(hw.idb.ReadLO());
-                            Logger.Log($"LDPANC: PIL = {hw.alu.PIL}, STS= {hw.alu.STS:X8}", Logger.LogLevel.Opcodes);
+                            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"LDPANC: PIL = {hw.alu.PIL}, STS= {hw.alu.STS:X8}", Logger.LogLevel.Opcodes);
                             break;
                         case 3:
                             // 06,3 = LDPCR
                             // 
                             hw.cpu_regs.PCR = hw.idb.ReadWord();
-                            Logger.Log($"LDPCR: PIL= {hw.alu.PIL}, IDB={hw.cpu_regs.PCR:X8}", Logger.LogLevel.Opcodes);
+                            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"LDPCR: PIL= {hw.alu.PIL}, IDB={hw.cpu_regs.PCR:X8}", Logger.LogLevel.Opcodes);
 
                             hw.RF3.Write(hw.alu.PIL, 0, hw.cpu_regs.PCR);
 
@@ -2209,7 +2217,7 @@ namespace ND100MicroCpu.Core
 
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.RelativeAdressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = memory.ReadPhysicalMemory(hw.cpu_regs.lastPhysicalAddress);
+                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
 
 
                             break;
@@ -2220,7 +2228,7 @@ namespace ND100MicroCpu.Core
 
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.BrelativeAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = memory.ReadPhysicalMemory(hw.cpu_regs.lastPhysicalAddress);
+                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
 
 
                             break;
@@ -2242,7 +2250,7 @@ namespace ND100MicroCpu.Core
 
 
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = memory.ReadPhysicalMemory(hw.cpu_regs.lastPhysicalAddress);
+                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
 
                             break;
 
@@ -2251,7 +2259,7 @@ namespace ND100MicroCpu.Core
                             Utils.Log($"AREAD,X"); // Adressingmode 4 => EA =  (X) + displacement    
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.XrelativeAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = memory.ReadPhysicalMemory(hw.cpu_regs.lastPhysicalAddress);
+                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
 
                             break;
                     }
@@ -2266,7 +2274,7 @@ namespace ND100MicroCpu.Core
                             // Adressingmode 5 => EA =  (B) + (X) + displacement    // B indexed addressing
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.BrelativeIndexedAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = memory.ReadPhysicalMemory(hw.cpu_regs.lastPhysicalAddress);
+                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
 
                             break;
 
@@ -2282,7 +2290,7 @@ namespace ND100MicroCpu.Core
                                 hw.cpu_regs.lastEA = CalcEA(AdressingMode.IndirectPrelativeIndexedAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
 
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = memory.ReadPhysicalMemory(hw.cpu_regs.lastPhysicalAddress);
+                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
 
                             break;
 
@@ -2296,7 +2304,7 @@ namespace ND100MicroCpu.Core
                             // TODO: Validate 
                             hw.cpu_regs.lastEA = (ushort)(hw.cpu_regs.lastEA + 1);
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = memory.ReadPhysicalMemory(hw.cpu_regs.lastPhysicalAddress);
+                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
 
                             break;
                     }
@@ -2310,7 +2318,7 @@ namespace ND100MicroCpu.Core
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.RelativeAdressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
 
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            memory.WritePhysicalMemory(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
                             break;
 
                         case 1: // WRITE B-RELATIVE
@@ -2319,7 +2327,7 @@ namespace ND100MicroCpu.Core
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.BrelativeAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
 
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            memory.WritePhysicalMemory(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
 
                             break;
 
@@ -2332,14 +2340,14 @@ namespace ND100MicroCpu.Core
                                 hw.cpu_regs.lastEA = CalcEA(AdressingMode.IndirectPrelativeAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
 
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            memory.WritePhysicalMemory(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
                             break;
 
                         case 3: // WRITE X-RELATIVE
                             Utils.Log($"AWRITE,X");// Adressingmode 4 => EA =  (X) + displacement    
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.XrelativeAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            memory.WritePhysicalMemory(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
                             break;
                     }
                     break;
@@ -2351,7 +2359,7 @@ namespace ND100MicroCpu.Core
                             // Adressingmode 5 => EA =  (B) + (X) + displacement    // B indexed addressing
                             hw.cpu_regs.lastEA = CalcEA(AdressingMode.BrelativeIndexedAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            memory.WritePhysicalMemory(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
                             break;
 
                         case 1: // WRITE POST-INDEXED AFTER INDIRECT
@@ -2363,7 +2371,7 @@ namespace ND100MicroCpu.Core
                                 hw.cpu_regs.lastEA = CalcEA(AdressingMode.IndirectPrelativeIndexedAddressing, mriDisplacement); // also sets hw.cpu_regs.lastPT
 
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            memory.WritePhysicalMemory(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
                             break;
 
                         case 2: // WRITE IN LAST USED ADDRESS (USED BY "MIN") LCA + 0
@@ -2371,7 +2379,7 @@ namespace ND100MicroCpu.Core
                                                        // TODO: Validate
 
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            memory.WritePhysicalMemory(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
                             break;
 
                         case 3: // WRITE IN NEXT LOCATION (LCA + 1)
@@ -2379,7 +2387,7 @@ namespace ND100MicroCpu.Core
                             hw.cpu_regs.lastEA = (ushort)(hw.cpu_regs.lastEA + 1); // TODO: Validate
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
 
-                            memory.WritePhysicalMemory(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
                             break;
                     }
                     break;
@@ -2390,14 +2398,14 @@ namespace ND100MicroCpu.Core
                             Utils.Log($"READ,PT {Utils.Int2Oct(start_IDB_value)}"); // Read, page-table relative, address from IDB                            
                             hw.cpu_regs.lastEA = start_IDB_value;
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, PageTable.StandardPageTable);
-                            hw.cpu_regs.DBR = memory.ReadPhysicalMemory(hw.cpu_regs.lastPhysicalAddress);
+                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
                             break;
 
                         case 1: // READ APT-MODE AND USE ADDRESS FROM IDB
                             Utils.Log($"READ,APT {Utils.Int2Oct(start_IDB_value)}"); // Read, alternative page-table relative, address from IDB
                             hw.cpu_regs.lastEA = start_IDB_value;
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, PageTable.AlternativePageTable);
-                            hw.cpu_regs.DBR = memory.ReadPhysicalMemory(hw.cpu_regs.lastPhysicalAddress);
+                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
                             break;
 
                         case 2:
@@ -2406,13 +2414,13 @@ namespace ND100MicroCpu.Core
                                                                                        // TODO: Validate 
                             hw.cpu_regs.lastEA = start_IDB_value;
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.READ, hw.cpu_regs.lastPT);
-                            hw.cpu_regs.DBR = memory.ReadPhysicalMemory(hw.cpu_regs.lastPhysicalAddress);
+                            hw.cpu_regs.DBR = BusRead(hw.cpu_regs.lastPhysicalAddress);
                             break;
 
                         case 3: // COMM,EXRQ  -  EXAMINE PHYSICALLY , USE ADDRESS FROM IDB AND SEG 
                             // ND-100: EXRQ, examine memory request. The physical address must be on IDB. The segment number must already be loaded into the MMM segment register.
                             Utils.Log($"EXAMINE");
-                            hw.cpu_regs.DBR = memory.ExamineRead(start_IDB_value);
+                            hw.cpu_regs.DBR = BusRead(memory.SegmentAddress(start_IDB_value), true, PesFetch);
                             break;
                     }
 
@@ -2425,27 +2433,27 @@ namespace ND100MicroCpu.Core
                             Utils.Log($"WRITE,PT {Utils.Int2Oct(start_IDB_value)}"); // Write, page table-relative, address from IDB.
                             hw.cpu_regs.lastEA = start_IDB_value;
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, PageTable.StandardPageTable);
-                            memory.WritePhysicalMemory(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
                             break;
 
                         case 1: // WRITE APT-MODE AND USE ADDRESS FROM IDB
                             Utils.Log($"WRITE,APT {Utils.Int2Oct(start_IDB_value)}"); // Write, ATP PT—reiative, addr from IDB.
                             hw.cpu_regs.lastEA = start_IDB_value;
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, PageTable.AlternativePageTable);
-                            memory.WritePhysicalMemory(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
                             break;
 
                         case 2: // WRITE AS PREVIOUS AND USE ADDRESS FROM IDB 
                             Utils.Log($"WRITE,HOLD {Utils.Int2Oct(start_IDB_value)}"); // Write to Test—used PT, address from IDB
                             hw.cpu_regs.lastEA = start_IDB_value;
                             hw.cpu_regs.lastPhysicalAddress = memory.MapVirtualToPhysical(hw.cpu_regs.lastEA, AccessMode.WRITE, hw.cpu_regs.lastPT);
-                            memory.WritePhysicalMemory(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
+                            BusWrite(hw.cpu_regs.lastPhysicalAddress, hw.idb.idb_data);
                             break;
 
                         case 3: // DEPOSIT PHYSICALLY , USE ADDRESS FROM IDB AND SEG
                             Utils.Log($"DEPOSIT {Utils.Int2Oct(start_IDB_value)}");
 
-                            memory.DepositWrite(start_IDB_value, hw.idb.idb_data);
+                            BusWrite(memory.SegmentAddress(start_IDB_value), hw.idb.idb_data, true, PesFetch);
                             break;
                     }
                     break;
@@ -2511,53 +2519,25 @@ namespace ND100MicroCpu.Core
                             // As with write requests, the write data must be enabled onto IDB in the next microinstruction,
                             // accompanied by a WAIT cycle.The following instruction must also be a WAIT cycle, with DBR as source to IDB.
 
-                            // This handler is only reached via the microcode command COMM,IDENT,
-                            // which real IDENT-instruction microcode only issues from IDX
-                            // ("DEVICE IS NOT ON CPU-BOARD, SEND OUT GENERAL IDENT" -
-                            // ND-110-RASK.LISTING.TXT CS 004414) - i.e. after the on-board fast
-                            // paths (ID13/ID10, CS 004410/004404) already checked RTC/terminal
-                            // for a genuine pending interrupt and found none. Level mapping
-                            // below is read directly off those two R1 comparisons
-                            // (CS 004370/004371); levels 11/12 are not reached via a direct R1
-                            // compare in the traced microcode, so are left unmapped rather than
-                            // guessed.
-                            int level = -1;
-                            switch (hw.cpu_regs.IR & 0x3F)
+                            // The micro code comes here from IDX only ("DEVICE IS NOT ON CPU-BOARD, SEND OUT
+                            // GENERAL IDENT", ND-110-RASK.LISTING.TXT CS 004414), after it has looked at the
+                            // terminal and the clock on the CPU board itself. R1 holds the level code of the
+                            // instruction: 4, 11, 22 and 43 octal for level 10 to 13 (compared at CS
+                            // 004366-004371), so its low two bits tell the level. As for IOX below, the code is
+                            // read from the register, because this runs before the IDB is latched.
                             {
-                                case 0x04: // R1==4 (octal) -> ID13
-                                    level = 13; // RTC/clock
-                                    break;
-                                case 0x09: // R1==11 (octal) -> ID10
-                                    level = 10; // Terminal (UART), TX-empty/output-ready
-                                    break;
+                                int identLevel = 10 + (hw.alu.ReadRegister((ushort)RegisterEnum.R1) & 0x03);
+                                int identCode = iobus.Ident(identLevel);
+                                if (Logger.IsLogEnabled(Logger.LogLevel.Device))
+                                    Logger.Log($"IDENT level {identLevel} code {identCode}", Logger.LogLevel.Device);
+
+                                // Nobody answers: nothing drives the bus, so A becomes 0, and the cycle that
+                                // hangs gives an IOX error ("no device answering to an IDENT instruction",
+                                // ND-06.015.02 section 2.9.2.4). TPE-MON-100 B00 and B01 repeat IDENT until A
+                                // is 0 when they start; section 6.7.4 of the manual only describes the answer.
+                                if (identCode < 0) hw.pic.SetInterruptDetectbits(1 << 10);
+                                hw.cpu_regs.DBR = (ushort)Math.Max(identCode, 0);
                             }
-
-                            Logger.Log($"@@IDENT level {level}", Logger.LogLevel.Device);
-
-                            // Safety net: if this is genuinely the on-board UART's TX-empty
-                            // condition (level 10) and it's actually pending and enabled to
-                            // interrupt (IOC bit 2 - see the Commands.SIOC handler's IOControl
-                            // bit comments), raise INT10 for real rather than silently dropping
-                            // it. Real ID10 microcode should already have caught this and
-                            // returned via IDRET before ever reaching here, but our microcode
-                            // engine reaching this fallback for a level-10 IDENT while the
-                            // condition is genuinely true would mean it didn't - so honor it here
-                            // instead of masking the bug.
-                            bool onboardUartInt10Pending = level == 10
-                                && cpuType == CPUType.ND110
-                                && hw.uart.Int10Enabled
-                                && hw.uart.TRANSMIT_BUFFER_EMPTY;
-
-                            if (onboardUartInt10Pending)
-                            {
-                                hw.SetInternalInterrupt(InterruptPin.INT10);
-                            }
-
-                            // No external devices are implemented, so any other IDENT (no
-                            // on-board device claimed it) completes as "no device responded" -
-                            // real hardware does NOT raise a new error interrupt merely because
-                            // nothing answered an IDENT; do not manufacture one here either.
-
                             break;
 
                         case 3:
@@ -2575,14 +2555,16 @@ namespace ND100MicroCpu.Core
                             int ioxAddr = hw.alu.ReadRegister((ushort)RegisterEnum.R1);
                             bool ioxWrite = (ioxAddr & 1) != 0;
                             ushort ioxData = hw.alu.ReadRegisterE(RegisterEnum.A);
-                            Logger.Log($"IOX: {Utils.Int2Oct(ioxAddr)} {(ioxWrite ? "W" : "R")} data={Utils.Int2Oct(ioxData)}", Logger.LogLevel.Device);
+                            if (Logger.IsLogEnabled(Logger.LogLevel.Device)) Logger.Log($"IOX: {Utils.Int2Oct(ioxAddr)} {(ioxWrite ? "W" : "R")} data={Utils.Int2Oct(ioxData)}", Logger.LogLevel.Device);
 
                             if (iobus.Iox(ioxAddr, ioxWrite, ioxData, out ushort ioxRead))
                             {
                                 // A device claimed it. For a read, hand the value back through
                                 // DBR (the microcode's IDBS,DBR at 000510 reads it into A/B).
-                                if (!ioxWrite)
-                                    hw.cpu_regs.DBR = ioxRead;
+                                // The micro code loads A from DBR after a write as well. "Bus data ready" clocks
+                                // the bus into DBR in every data cycle, and in a write the bus carries A, so A
+                                // keeps its value. FLOPPY-FU-1986F test 1 writes a whole buffer from one A.
+                                hw.cpu_regs.DBR = ioxWrite ? ioxData : ioxRead;
                             }
                             else
                             {
@@ -3131,7 +3113,7 @@ namespace ND100MicroCpu.Core
                     break;
             }
             RegisterEnum rb = (RegisterEnum)(hw.alu.B_Operand);
-            Logger.Log($"B operand={rb} [{Utils.Int2Oct(hw.alu.B_Operand)}]  RBSEL:[{microCode.RBSEL}] ", Logger.LogLevel.Opcodes);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"B operand={rb} [{Utils.Int2Oct(hw.alu.B_Operand)}]  RBSEL:[{microCode.RBSEL}] ", Logger.LogLevel.Opcodes);
 
             // Bits 50-52: These control the source of the A-Operand to the ALU (RA)
             // A-Operand is used to select Register (Zero,D,...R7), Bit Level (when accessing register file) or Pic Instruction)
@@ -3194,7 +3176,7 @@ namespace ND100MicroCpu.Core
             }
 
             RegisterEnum ra = (RegisterEnum)(hw.alu.A_Operand);
-            Logger.Log($"A operand={ra} [{Utils.Int2Oct(hw.alu.A_Operand)}] RASEL:[{microCode.RASEL}]", Logger.LogLevel.Opcodes);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"A operand={ra} [{Utils.Int2Oct(hw.alu.A_Operand)}] RASEL:[{microCode.RASEL}]", Logger.LogLevel.Opcodes);
 
             LatchDataToIDB(microCode);
 
@@ -3239,7 +3221,7 @@ namespace ND100MicroCpu.Core
                     {
 
                         case ALUDestination.ALUD_B_YA:
-                            hw.idb.Latch(hw.alu.ReadRegister(hw.alu.A_Operand), $"WRF[ALU.A_OPERAND({hw.alu.A_Operand})]");
+                            hw.idb.Latch(hw.alu.ReadRegister(hw.alu.A_Operand), Logger.IsLogEnabled(Logger.LogLevel.Opcodes) ? $"WRF[ALU.A_OPERAND({hw.alu.A_Operand})]" : "");
                             break;
 
                         case ALUDestination.ALUD_Q:
@@ -3250,7 +3232,7 @@ namespace ND100MicroCpu.Core
                         case ALUDestination.ALUD_SLD:
                         case ALUDestination.ALUD_SLB:
                         default:
-                            hw.idb.Latch(hw.alu.Y, $"ALU.Y ({hw.alu.aluDestination})");
+                            hw.idb.Latch(hw.alu.Y, Logger.IsLogEnabled(Logger.LogLevel.Opcodes) ? $"ALU.Y ({hw.alu.aluDestination})" : "");
                             break;
                     }
                     //if (hw.alu.aluDestination == ALUDestination.ALUD_NONE)
@@ -3497,6 +3479,7 @@ h, for your emulator! You need to know exactly which microcode bits to read to r
                     break;
                 case IDBSource.PEA:
                     hw.idb.Latch(hw.cpu_regs.PEA);
+                    hw.cpu_regs.MemoryErrorLocked = false;
                     break;
                 case IDBSource.PES:
                     hw.idb.Latch(hw.cpu_regs.PES);
@@ -3733,7 +3716,7 @@ h, for your emulator! You need to know exactly which microcode bits to read to r
         private int ReadIndirectVirtualMemory(uint virtualAddress, PageTable pt)
         {
             uint pm = memory.MapVirtualToPhysical(virtualAddress, AccessMode.READ, pt);
-            return memory.ReadPhysicalMemory(pm);
+            return BusRead(pm);
         }
 
 
@@ -4064,7 +4047,7 @@ h, for your emulator! You need to know exactly which microcode bits to read to r
                         regs.SetPES((ushort)PES);
                         regs.SetPEA((ushort)PEA);
 
-                        Logger.Log($"Memory Parity Fault! Bits={eccBits} ErrorCode={errorCode} VirtualAddress={Numeric.Num2Str(virtualAddress)} PT={pageTable} VPN={VPN} PTe={pageTableEntry:X8} Accessmode={am} PGS={Numeric.Num2Str(regs.PGS)}", Logger.LogLevel.Device);
+                        if (Logger.IsLogEnabled(Logger.LogLevel.Device)) Logger.Log($"Memory Parity Fault! Bits={eccBits} ErrorCode={errorCode} VirtualAddress={Numeric.Num2Str(virtualAddress)} PT={pageTable} VPN={VPN} PTe={pageTableEntry:X8} Accessmode={am} PGS={Numeric.Num2Str(regs.PGS)}", Logger.LogLevel.Device);
                         InternalInterruptLvl14(1 << 8, pageTable, regs.PC); // PTY - Memory parity Fault										
                     }
                 }

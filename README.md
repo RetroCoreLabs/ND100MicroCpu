@@ -128,11 +128,13 @@ rules the build enforces and what the test suite does.
 - **ND-100 without display panel and cache.** The operator communication runs on the terminal.
 - **ND-100 details taken from the ND-120.** No drawing of the ND-100 CPU card has been read; what that
   concerns is listed in [The ND-100 in this emulator](src/docs/ND100-Hardware.md).
+- **ND-110 and ND-120 without page faults.** A page that is marked as not in memory is used as if it were
+  there, and only the ring is checked, not the read, write and fetch permission. The ND-100 has all of it.
 - **Speed.** Every macro instruction costs tens of micro cycles, each fully modelled; the emulator
   is for understanding and checking, not for running SINTRAN at speed. An ND-100 at the operator
   prompt ran at about 140,000 micro instructions a second in the browser.
-- **Peripherals.** The bus carries the floppy in binary-load mode, the paper tape reader and a
-  floppy DMA controller; there is no disk, no network and no second terminal.
+- **Peripherals.** The bus carries the floppy (the card with DMA or the older one without) and the
+  paper tape reader; there is no disk, no network and no second terminal.
 - **The ND-110 debugger page of the web emulator** lost its assemble-and-run panel in the move;
   the macro assembler it used was a prebuilt binary whose source is not in this repository, and
   nobody knew whether it had ever worked, so it was dropped (2026-10-18). The page shows the registers,

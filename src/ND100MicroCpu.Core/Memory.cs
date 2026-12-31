@@ -202,9 +202,9 @@ namespace ND100MicroCpu.Core
             //TODO: Implement page-table lookup!!
 
 
-            if (address > MemorySize)
+            if (address >= MemorySize)
             {
-                Logger.Log($"MEM WRITE/Invalid Address A:{Utils.Int2Oct(address)}", Logger.LogLevel.Machine);
+                if (Logger.IsLogEnabled(Logger.LogLevel.Machine)) Logger.Log($"MEM WRITE/Invalid Address A:{Utils.Int2Oct(address)}", Logger.LogLevel.Machine);
                 return 0;
             }
 
@@ -213,7 +213,7 @@ namespace ND100MicroCpu.Core
             {
                 // Read using PT
                 ushort v = ram[address];
-                Logger.Log($"MEM READ [PT] A:{Utils.Int2Oct(address)} V:{Utils.Int2Oct(v)}", Logger.LogLevel.Machine);                
+                if (Logger.IsLogEnabled(Logger.LogLevel.Machine)) Logger.Log($"MEM READ [PT] A:{Utils.Int2Oct(address)} V:{Utils.Int2Oct(v)}", Logger.LogLevel.Machine);                
                 return v;
             }
 
@@ -221,7 +221,7 @@ namespace ND100MicroCpu.Core
             {
                 // Read via APT
                 ushort v = ram[address];
-                Logger.Log($"MEM READ [APT] A:{Utils.Int2Oct(address)} V:{Utils.Int2Oct(v)}", Logger.LogLevel.Machine);                
+                if (Logger.IsLogEnabled(Logger.LogLevel.Machine)) Logger.Log($"MEM READ [APT] A:{Utils.Int2Oct(address)} V:{Utils.Int2Oct(v)}", Logger.LogLevel.Machine);                
                 return v;
             }
         }
@@ -278,9 +278,9 @@ namespace ND100MicroCpu.Core
                 return sv;
             }
 
-            if (address > MemorySize)
+            if (address >= MemorySize)
             {
-                Logger.Log($"MEM Read/Invalid Address A:{Numeric.Num2Str(address)}", Logger.LogLevel.Machine);
+                if (Logger.IsLogEnabled(Logger.LogLevel.Machine)) Logger.Log($"MEM Read/Invalid Address A:{Numeric.Num2Str(address)}", Logger.LogLevel.Machine);
                 return 0;
             }
 
@@ -333,9 +333,9 @@ namespace ND100MicroCpu.Core
                 return;
             }
 
-            if (address > MemorySize)
+            if (address >= MemorySize)
             {
-                Logger.Log($"MEM WRITE/Invalid Address A:{Utils.Int2Oct((int)address)}", Logger.LogLevel.Machine);
+                if (Logger.IsLogEnabled(Logger.LogLevel.Machine)) Logger.Log($"MEM WRITE/Invalid Address A:{Utils.Int2Oct((int)address)}", Logger.LogLevel.Machine);
                 return;
             }
 
@@ -349,20 +349,49 @@ namespace ND100MicroCpu.Core
             ram[address] = value;
         }
 
-        internal ushort ExamineRead(ushort address)
-        {
+        /// <summary>
+        /// The physical address of the examine and deposit requests: the 64K segment register (loaded by
+        /// COMM,LDSEG in the *TX microcode) supplies the bits above the 16-bit offset.
+        /// </summary>
+        /// <param name="address">
+        /// The offset in the segment.
+        /// </param>
+        /// <returns>
+        /// The 24-bit word address.
+        /// </returns>
+        internal uint SegmentAddress(ushort address) => ((uint)(segment_register & 0xFF) << 16) | address;
 
-            // Combine the 64K segment register (loaded by COMM,LDSEG in the *TX microcode) with the
-            // 16-bit offset to form the full 24-bit physical address - the DERQ/DepositWrite path
-            // already does this; the examine path was dropping the segment and reading the bare offset.
-            int pa = ((segment_register & 0xFF) << 16) | address;
-            return ReadPhysicalMemory(pa, true);
+        /// <summary>
+        /// Reads a word for a device. The page tables answer the CPU only, so a device always gets the memory.
+        /// </summary>
+        /// <param name="address">
+        /// The word address.
+        /// </param>
+        /// <returns>
+        /// The word, or 0 outside the installed memory.
+        /// </returns>
+        internal ushort DmaRead(uint address)
+        {
+            if (address >= MemorySize) return 0;
+            ushort value = ram[address];
+            if (TraceMemoryEnabled) MemoryTrace.Add(new MemoryTraceEntry { Address = address, Value = value, IsWrite = false });
+            return value;
         }
-        internal void DepositWrite(uint address, ushort value)
-        {
 
-            uint pa = ((uint)segment_register << 16) | address;
-            WritePhysicalMemory(pa, value, true);
+        /// <summary>
+        /// Writes a word for a device.
+        /// </summary>
+        /// <param name="address">
+        /// The word address.
+        /// </param>
+        /// <param name="value">
+        /// The word.
+        /// </param>
+        internal void DmaWrite(uint address, ushort value)
+        {
+            if (address >= MemorySize) return;
+            if (TraceMemoryEnabled) MemoryTrace.Add(new MemoryTraceEntry { Address = address, Value = value, IsWrite = true });
+            ram[address] = value;
         }
 
         /// <summary>
@@ -824,7 +853,7 @@ namespace ND100MicroCpu.Core
                         regs.SetPES((ushort)PES);
                         regs.SetPEA((ushort)PEA);
 
-                        Logger.Log($"Memory Parity Fault! Bits={eccBits} ErrorCode={errorCode} VirtualAddress={Numeric.Num2Str(virtualAddress)} PT={pageTable} VPN={VPN} PTe={pageTableEntry:X8} Accessmode={am} PGS={Numeric.Num2Str(regs.PGS)}", Logger.LogLevel.Device);
+                        if (Logger.IsLogEnabled(Logger.LogLevel.Device)) Logger.Log($"Memory Parity Fault! Bits={eccBits} ErrorCode={errorCode} VirtualAddress={Numeric.Num2Str(virtualAddress)} PT={pageTable} VPN={VPN} PTe={pageTableEntry:X8} Accessmode={am} PGS={Numeric.Num2Str(regs.PGS)}", Logger.LogLevel.Device);
                         InternalInterruptLvl14(1 << 8, pageTable, regs.PC); // PTY - Memory parity Fault										
                     }
                 }

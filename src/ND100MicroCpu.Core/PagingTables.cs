@@ -184,7 +184,7 @@ namespace ND100MicroCpu.Core
                     }
 
                 }
-                Logger.Log($"PT W A={Numeric.Num2Str(address)} PT={pageTable} VPN={pageTableAddress & 0x3F} SEXI={SEXI}  V={Numeric.Num2Str(value)}=> 0x{pageTableEntry:X8} ({GetPageTableEntryDebugInfo(pageTableEntry, SEXI)})", Logger.LogLevel.Device);
+                if (Logger.IsLogEnabled(Logger.LogLevel.Device)) Logger.Log($"PT W A={Numeric.Num2Str(address)} PT={pageTable} VPN={pageTableAddress & 0x3F} SEXI={SEXI}  V={Numeric.Num2Str(value)}=> 0x{pageTableEntry:X8} ({GetPageTableEntryDebugInfo(pageTableEntry, SEXI)})", Logger.LogLevel.Device);
             }
         }
 
@@ -230,7 +230,7 @@ namespace ND100MicroCpu.Core
                     }
 
                 }
-                Logger.Log($"PT R A={Numeric.Num2Str(address)} PT={pageTable} VPN={pageTableAddress & 0x3F} SEXI={SEXI}  V={Numeric.Num2Str(res)} <= 0x{pageTableEntry:X8} ({GetPageTableEntryDebugInfo(pageTableEntry, SEXI)})", Logger.LogLevel.CPU);
+                if (Logger.IsLogEnabled(Logger.LogLevel.CPU)) Logger.Log($"PT R A={Numeric.Num2Str(address)} PT={pageTable} VPN={pageTableAddress & 0x3F} SEXI={SEXI}  V={Numeric.Num2Str(res)} <= 0x{pageTableEntry:X8} ({GetPageTableEntryDebugInfo(pageTableEntry, SEXI)})", Logger.LogLevel.CPU);
             }
 
 

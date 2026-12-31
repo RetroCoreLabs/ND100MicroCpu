@@ -5,6 +5,7 @@
 // ND100MicroCpu — Running yesterday's micro code on today's machines
 //
 
+using System.Runtime.CompilerServices;
 using ND100MicroCpu.Core.Common;
 
 namespace ND100MicroCpu.Core
@@ -59,6 +60,88 @@ namespace ND100MicroCpu.Core
         {
             if (DisableLog) return;
             LogAlways(msg, eol);
+        }
+
+        /// <summary>
+        /// Writes to the micro code log unless it is disabled. The compiler picks this one for a text with values in it,
+        /// and the text is only built when the log is on; the CPU logs several times in every micro instruction.
+        /// </summary>
+        /// <param name="msg">
+        /// The text.
+        /// </param>
+        /// <param name="eol">
+        /// True ends the line.
+        /// </param>
+        public static void Log(ref LogText msg, bool eol = false)
+        {
+            if (msg.IsOn) LogAlways(msg.ToText(), eol);
+        }
+
+        /// <summary>
+        /// A log text with values in it that is not built while <see cref="DisableLog"/> is set.
+        /// </summary>
+        [InterpolatedStringHandler]
+        public ref struct LogText
+        {
+            private DefaultInterpolatedStringHandler _text;
+
+            /// <summary>
+            /// Starts a text.
+            /// </summary>
+            /// <param name="literalLength">
+            /// Characters outside the values.
+            /// </param>
+            /// <param name="formattedCount">
+            /// Number of values.
+            /// </param>
+            /// <param name="isOn">
+            /// Returns whether the log is on; the compiler skips the values when it is not.
+            /// </param>
+            public LogText(int literalLength, int formattedCount, out bool isOn)
+            {
+                isOn = IsOn = !DisableLog;
+                if (isOn) _text = new DefaultInterpolatedStringHandler(literalLength, formattedCount);
+            }
+
+            /// <summary>
+            /// Whether the text is built.
+            /// </summary>
+            public bool IsOn { get; }
+
+            /// <summary>
+            /// Adds fixed text.
+            /// </summary>
+            /// <param name="value">
+            /// The text.
+            /// </param>
+            public void AppendLiteral(string value) => _text.AppendLiteral(value);
+
+            /// <summary>
+            /// Adds a value.
+            /// </summary>
+            /// <typeparam name="T">
+            /// Type of the value.
+            /// </typeparam>
+            /// <param name="value">
+            /// The value.
+            /// </param>
+            public void AppendFormatted<T>(T value) => _text.AppendFormatted(value);
+
+            /// <summary>
+            /// Adds a value in a format.
+            /// </summary>
+            /// <typeparam name="T">
+            /// Type of the value.
+            /// </typeparam>
+            /// <param name="value">
+            /// The value.
+            /// </param>
+            /// <param name="format">
+            /// The format.
+            /// </param>
+            public void AppendFormatted<T>(T value, string? format) => _text.AppendFormatted(value, format);
+
+            internal string ToText() => _text.ToStringAndClear();
         }
 
         /// <summary>

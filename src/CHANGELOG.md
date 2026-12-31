@@ -6,6 +6,16 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- ND-110 and ND-120: `IOX` to an output register changed the A register to the last word read from memory. ND's
+  test program FLOPPY-FU found it.
+- All CPUs: log texts are only built when the log is on. A running program takes about a seventh of the time it did.
+- ND-110 and ND-120: a master clear of a stopped CPU did not run the master clear routine, so the reset button and
+  a second start in the web emulator led nowhere.
+- `IDENT` with no interrupting device gives 0 in A and an IOX error on every CPU; TPE counts on it when it starts.
+- An access to memory that is not there gives a memory-out-of-range interrupt with PEA and PES.
+
 ### Changed
 
 - Renamed from NDMicroCpu to ND100MicroCpu, after the CPU family it belongs to: the repository, the
@@ -14,6 +24,11 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 
 ### Added
 
+- Floppies. The card with DMA reads and writes floppy images and starts them with `1560$` or `21560&`. The
+  older card without DMA has its start program in a PROM and starts the first versions of FLO-MON.
+- The floppy page of the web emulator: search the Norsk Data software archive, put a floppy in one of the drives,
+  start it, run a single program from it, or use an image of your own.
+- `--floppy <file>` and `--pio` in the console machine.
 - The ND-100 (card 3033S) and the ND-100/CX (card 3033E), running the micro code of their own PROM
   chips: `--nd100` and `--nd100cx` in the console machine, `ndmicrocli` and `ndmicrodebug`, and the CPU box of the web emulator. See
   `docs/ND100-Hardware.md`.

@@ -147,7 +147,7 @@ namespace ND100MicroCpu.Core
             level &= 0x0F;
             register &= 0x0F;
 
-            Logger.Log($"REGISTER[{ID}].Write {Utils.Int2Oct(value)}=> [{level}, {register}] Name:({fieldNames[level, register]})", Logger.LogLevel.Opcodes);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"REGISTER[{ID}].Write {Utils.Int2Oct(value)}=> [{level}, {register}] Name:({fieldNames[level, register]})", Logger.LogLevel.Opcodes);
 
             registerFile[level, register] = value;
         }
@@ -171,7 +171,7 @@ namespace ND100MicroCpu.Core
             B_operand &= 0x0F;
 
             ushort val = registerFile[A_operand, B_operand];
-            Logger.Log($"REGISTER[{ID}].Read [{A_operand}, {B_operand}] => {Utils.Int2Oct(val)}  Name:({fieldNames[A_operand, B_operand]})", Logger.LogLevel.Opcodes);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"REGISTER[{ID}].Read [{A_operand}, {B_operand}] => {Utils.Int2Oct(val)}  Name:({fieldNames[A_operand, B_operand]})", Logger.LogLevel.Opcodes);
             return val;
         }
 

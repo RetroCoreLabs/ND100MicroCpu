@@ -378,7 +378,7 @@ namespace ND100MicroCpu.Core
 
             io_register = reg;
 
-            Logger.Log($"IOREAD:  [{Numeric.Num2Str(reg)}]", Logger.LogLevel.CPU);
+            if (Logger.IsLogEnabled(Logger.LogLevel.CPU)) Logger.Log($"IOREAD:  [{Numeric.Num2Str(reg)}]", Logger.LogLevel.CPU);
             // NB: status reads are non-destructive on real hardware - do NOT call
             // TryReadNext() here. Receive timing is driven by Tick() instead.
 
@@ -397,7 +397,7 @@ namespace ND100MicroCpu.Core
             // This is the DRR pulse - the moment the program CONSUMES a received character.
             // Logged to expose phantom receives (characters the program echoes that were
             // never typed).
-            Logger.Log($"UART RSDA consumed=0x{io_register & 0xFF:X2}", Logger.LogLevel.Debug);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Debug)) Logger.Log($"UART RSDA consumed=0x{io_register & 0xFF:X2}", Logger.LogLevel.Debug);
 
             io_register = io_register.ClearBIT(STATUS_DATA_RECEIVED);
             TryReadNext();
@@ -420,7 +420,7 @@ namespace ND100MicroCpu.Core
             }
 
 
-            Logger.Log($"IOWRITE:  [{Numeric.Num2Str(data)}]", Logger.LogLevel.CPU);
+            if (Logger.IsLogEnabled(Logger.LogLevel.CPU)) Logger.Log($"IOWRITE:  [{Numeric.Num2Str(data)}]", Logger.LogLevel.CPU);
             // Will trigger IRQ if TX SEND IRQ is enabled
             DELAY_TRANSMIT = IODELAY_TERMINAL;
         }

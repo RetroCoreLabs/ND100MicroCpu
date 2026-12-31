@@ -61,7 +61,7 @@ namespace ND100MicroCpu.Core
                 // every micro-cycle via UpdateTrapVectorsFromSignals for vector 0x0F.
                 if ((trapVectorBitmap & (1 << vector)) != 0) return;
                 trapVectorBitmap = (ushort)(trapVectorBitmap | (1 << vector));
-                Logger.Log($"TRAP Vector {vector:X1} set", Logger.LogLevel.Machine);
+                if (Logger.IsLogEnabled(Logger.LogLevel.Machine)) Logger.Log($"TRAP Vector {vector:X1} set", Logger.LogLevel.Machine);
             }
         }
 
@@ -77,7 +77,7 @@ namespace ND100MicroCpu.Core
                 // every micro-cycle via UpdateTrapVectorsFromSignals for vector 0x0F.
                 if ((trapVectorBitmap & (1 << vector)) == 0) return;
                 trapVectorBitmap = (ushort)(trapVectorBitmap & ~(1 << vector));
-                Logger.Log($"TRAP Vector {vector:X1} cleared", Logger.LogLevel.Machine);
+                if (Logger.IsLogEnabled(Logger.LogLevel.Machine)) Logger.Log($"TRAP Vector {vector:X1} cleared", Logger.LogLevel.Machine);
             }
         }
 

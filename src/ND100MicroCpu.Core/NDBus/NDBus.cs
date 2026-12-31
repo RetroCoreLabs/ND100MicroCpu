@@ -51,6 +51,17 @@ namespace ND100MicroCpu.Core.NDBus
             _devices.Add(device);
         }
 
+        /// <summary>
+        /// Unplug a device from the bus.
+        /// </summary>
+        /// <param name="device">
+        /// The device to take out.
+        /// </param>
+        /// <returns>
+        /// True when the device was on the bus.
+        /// </returns>
+        public bool Detach(INDBusDevice device) => _devices.Remove(device);
+
         /// <summary>Number of attached devices (0 = inert bus).</summary>
         public int DeviceCount => _devices.Count;
 

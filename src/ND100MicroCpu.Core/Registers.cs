@@ -112,6 +112,11 @@ namespace ND100MicroCpu.Core
         /// </summary>
         public ushort PES { get; set; }
 
+        /// <summary>
+        /// PEA and PES hold the address of a memory error and keep it until PEA is read.
+        /// </summary>
+        public bool MemoryErrorLocked { get; set; }
+
 
         /// <summary>
         /// PGS - Paging Status Extended (from Memory Management i assume). A copy will be stored in RegisterFile(10,13) 
@@ -209,6 +214,7 @@ namespace ND100MicroCpu.Core
 
             IR = IO = DBR = PEA = PES = PGS = PCR = ALD = 0;
 
+            MemoryErrorLocked = false;
             IOControl = 0;
             ControlStoreAddress = 0;
             STOP = true;

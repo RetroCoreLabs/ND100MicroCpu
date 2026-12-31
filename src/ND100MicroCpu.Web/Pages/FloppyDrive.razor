@@ -1,229 +1,571 @@
 @page "/FloppyDrive"
-@using MudBlazor
-@using Microsoft.AspNetCore.Components.Forms
-@inject ND100MicroCpu.Web.Services.IAppService appService
+@using System.IO.Compression
+@using ND100MicroCpu.Core.NDBus
+@inject IAppService appService
+@inject IJSRuntime JSRuntime
+@implements IAsyncDisposable
 
-<style>
-    .selected {
-        background-color: #1E88E5 !important;
+<PageTitle>Floppy drives</PageTitle>
+
+<div class="nd-floppy">
+
+    <section class="nd-drives" aria-label="Floppy drives">
+        <Repeat Items="DriveNumbers" TItem="int" Context="unit">@DriveFront(unit, Station.LabelOf(unit))</Repeat>
+    </section>
+
+    <div class="nd-cards" role="group" aria-label="Floppy card">
+        <span>Floppy card in the machine:</span>
+        <button class="nd-chip @(Station.UsesOldCard ? "" : "on")" title="Reads every floppy. Starts TPE and FLO-MON from 2010F on" @onclick="() => ChangeCard(false)">DMA card</button>
+        <button class="nd-chip @(Station.UsesOldCard ? "on" : "")" title="The older card. Reads single density floppies only, and starts the first versions of FLO-MON" @onclick="() => ChangeCard(true)">PIO card</button>
+    </div>
+
+    @if (NeedsOldCard)
+    {
+        <div class="nd-message error" role="status">
+            <span>This floppy has an older start program, made for the PIO card.</span>
+            <button class="nd-button start" @onclick="StartWithOldCardAsync">Change the card and start again</button>
+        </div>
+    }
+    else if (_message is not null)
+    {
+        <div class="nd-message @(_isError ? "error" : "")" role="status">
+            @if (_working) { <MudProgressCircular Size="Size.Small" Indeterminate="true" /> }
+            <span>@_message</span>
+        </div>
     }
 
-        .selected > td {
-            color: white !important;
-        }
+    <section class="nd-two">
+        <div class="nd-panel">
+            <div class="nd-panel-head">
+                <h2>Software archive</h2>
+                <a href="https://retrocorelabs.github.io/norskdata-software-archive/" target="_blank" rel="noopener">Open the archive</a>
+            </div>
+            <div class="nd-filter">
+                <input class="nd-search" type="search" placeholder="Search name, product or file, for example TPE or PAGING"
+                       value="@_text" @oninput="OnSearchAsync" aria-label="Search the archive" />
+                <Repeat Items="Kinds" TItem="Kind" Context="kind">@KindButton(kind)</Repeat>
+            </div>
 
-            .selected > td .mud-input {
-                color: white !important;
+            @if (_archiveError is not null)
+            {
+                <div class="nd-message error">
+                    <span>The archive could not be reached: @_archiveError</span>
+                    <button class="nd-button" @onclick="() => LoadRowsAsync(0)">Try again</button>
+                </div>
             }
-</style
+            else
+            {
+                <table class="nd-table">
+                    <thead>
+                        <tr>
+                            <th @onclick="@(() => SortAsync("name"))">Floppy @Arrow("name")</th>
+                            <th @onclick="@(() => SortAsync("product"))">Product @Arrow("product")</th>
+                            <th @onclick="@(() => SortAsync("version"))">Version @Arrow("version")</th>
+                            <th class="number" @onclick="@(() => SortAsync("files"))">Files @Arrow("files")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (_rows is null)
+                        {
+                            <tr><td colspan="4" class="nd-hint">Reading the catalogue…</td></tr>
+                        }
+                        else if (_rows.Length == 0)
+                        {
+                            <tr><td colspan="4" class="nd-hint">No floppy matches.</td></tr>
+                        }
+                        else
+                        {
+                            <Repeat Items="_rows" TItem="Disk" Context="disk">@ArchiveRow(disk)</Repeat>
+                        }
+                    </tbody>
+                </table>
+                @if (_total > PageSize)
+                {
+                    <div class="nd-pages">
+                        <button class="nd-button" disabled="@(_offset == 0)" @onclick="() => LoadRowsAsync(_offset - PageSize)">Previous</button>
+                        <span>@(_offset + 1) to @Math.Min(_offset + PageSize, _total) of @_total</span>
+                        <button class="nd-button" disabled="@(_offset + PageSize >= _total)" @onclick="() => LoadRowsAsync(_offset + PageSize)">Next</button>
+                    </div>
+                }
+            }
+        </div>
 
+        <div class="nd-side">
+            <MachineConsole @ref="_console" Commands="@_commands" />
 
-<PageTitle>Floppy Drive</PageTitle>
+            <div class="nd-panel">
+                @if (_selected is not null)
+                {
+                    <div class="nd-panel-head">
+                        <h2>@_selected.Name</h2>
+                        <a href="@("https://retrocorelabs.github.io/norskdata-software-archive/#/disks/" + _selected.Id)" target="_blank" rel="noopener">Show in the archive</a>
+                    </div>
+                    <p class="nd-about">@Describe(_selected)</p>
+                    <div class="nd-actions">
+                        @if (_selected.Starts)
+                        {
+                            <button class="nd-button start" disabled="@_working" @onclick="() => InsertFromArchiveAsync(_selected, 0, true)">Insert and start</button>
+                        }
+                        <Repeat Items="DriveNumbers" TItem="int" Context="unit">@InsertButton(_selected, unit)</Repeat>
+                    </div>
+                    <FileTable Files="_selectedFiles" />
+                }
+                else
+                {
+                    <div class="nd-panel-head"><h2>@(Station.LabelOf(_drive)?.Name ?? $"Drive {_drive}")</h2></div>
+                    @if (Station.LabelOf(_drive) is null)
+                    {
+                        <p class="nd-about">Pick a floppy in the archive to see its files, or start the instruction test that comes with this site.</p>
+                        <button class="nd-button start" @onclick="StartInstructionTestAsync">Start INSTRUCTION-B</button>
+                    }
+                    else if (_driveFiles is null)
+                    {
+                        <p class="nd-about">This floppy has no Norsk Data file system that can be listed.</p>
+                    }
+                    else
+                    {
+                        <p class="nd-about">A :BPUN file is a whole program. "Run" feeds it to the machine as a paper tape. Programs made for SINTRAN need the operating system and print nothing here.</p>
+                        <FileTable Files="_driveFiles" OnRun="RunAsync" />
+                    }
+                }
+            </div>
 
-<MudText Typo="Typo.h3" GutterBottom="true">Floppy drive</MudText>
- 
-
-<MudCard Elevation="25" Class="rounded mt-8" Style="background-color: rgba(255, 255, 255, 0.85);">
-
-
-
-<MudTable Elevation="25" Class="pa-4" Items="@Floppies" Hover="true" Breakpoint="Breakpoint.Sm" @ref="mudTableRef" RowClassFunc="@SelectedRowClassFunc" OnRowClick="RowClickEvent" T="Floppy">
-    <HeaderContent>
-        <th>Name</th>
-        <th>Description</th>
-    </HeaderContent>
-    <RowTemplate>
-        <td>@context.Name</td>
-        <td>@context.Description</td>
-    </RowTemplate>
-</MudTable>
-
-<MudCard Elevation="25" Class="rounded pa-4">
-    <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Success" OnClick="onPowerOnAndBootSelected">Power on &amp; boot selected</MudButton>
-    <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Secondary" OnClick="onInsertSelected">Insert only (device 1560)</MudButton>
-    <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Error" OnClick="onEject">Eject floppy</MudButton>
-    <br />
-    <br />
-    <MudText Typo="Typo.body2">
-        <b>Power on &amp; boot</b> does it all: powers the machine on, waits for OPCOM, and types
-        <b>1560$</b> for you - open the <b>Terminal</b> page to watch it run.
-        <b>Insert only</b> just mounts the disk; then boot it yourself from the Terminal (power on,
-        wait for the <b>#</b> prompt, type <b>1560$</b>).
-    </MudText>
-    <MudText Typo="Typo.h5" GutterBottom="true">Loaded floppy: @loadedFloppy</MudText>
-</MudCard>
-
-<MudCard Elevation="25" Class="rounded pa-4 mt-4">
-    <MudText Typo="Typo.h5" GutterBottom="true">Upload your own image (.BPUN)</MudText>
-    <MudText Typo="Typo.body2" GutterBottom="true">
-        Pick a .BPUN file, then Insert it as a floppy (device 1560) or as the paper-tape reader
-        (device 400). Nothing boots yet - go to the <b>Terminal</b> page, let the machine power on,
-        and type <b>1560$</b> (floppy) or <b>400$</b> (paper tape) to load and run it.
-        (Raw floppy .img/DMA images are not supported by this binary-loader path.)
-    </MudText>
-
-    <InputFile OnChange="OnFileSelected" accept=".bpun,.BPUN,.bin" />
-    <br />
-    <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Success" Disabled="@(uploadedBytes is null)" OnClick="@(() => onPowerOnAndBootUpload(0x370))">Power on &amp; boot as floppy (1560)</MudButton>
-    <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Success" Disabled="@(uploadedBytes is null)" OnClick="@(() => onPowerOnAndBootUpload(0x100))">Power on &amp; boot as paper tape (400)</MudButton>
-    <br />
-    <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Primary" Disabled="@(uploadedBytes is null)" OnClick="@(() => onAttach(0x370))">Insert only as floppy (1560)</MudButton>
-    <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Primary" Disabled="@(uploadedBytes is null)" OnClick="@(() => onAttach(0x100))">Insert only as paper tape (400)</MudButton>
-    <br />
-    <br />
-    <MudText Typo="Typo.body1">@uploadStatus</MudText>
-</MudCard>
-
-</MudCard>
-<div style="background-image: url('/Assets/floppy.png'); background-size: cover; background-repeat: no-repeat; height:400px ">
+            <details class="nd-panel nd-help">
+                <summary>How to run a test program</summary>
+                <ol>
+                    <li>Search for <b>TPE</b>, choose <b>Test programs</b>, and press <b>Insert and start</b> on a floppy.</li>
+                    <li>Wait for <b>TPE&gt;</b>. The test monitor is ready.</li>
+                    <li><b>LIST-FILE</b> and Enter twice shows the programs on the floppy. Type the name of one to load it; a short form is enough.</li>
+                    <li><b>RUN</b> starts the test, and <b>HELP</b> lists the commands of the program.</li>
+                </ol>
+                <p>Older floppies carry the monitor FLO-MON, which asks with a <b>*</b>. The first versions need the PIO card: with the DMA card they say <b>WRONG BOOTSTTRAP</b>.</p>
+            </details>
+        </div>
+    </section>
 </div>
 
-
 @code {
+    private const int PageSize = 25;
+    private const int LargestUpload = 4 * 1024 * 1024;
 
-    private class Floppy
+    /// <summary>
+    /// A floppy in the archive, as the catalogue script hands it over.
+    /// </summary>
+    private sealed record Disk(string Id, string Name, string ProductId, string Product, string Version, long Size, bool Starts, bool Tests, bool Damaged, int FileCount);
+    private sealed record SearchResult(int Total, Disk[] Rows);
+    private sealed record Listing(string Volume, FileTable.Entry[] Files);
+
+    private sealed record Kind(string Id, string Name);
+
+    private static readonly Kind[] Kinds = [new("tests", "Test programs"), new("starts", "Can start"), new("all", "All")];
+    private static readonly int[] DriveNumbers = [0, 1, 2, 3];
+    private static readonly string[] MonitorCommands = ["HELP", "LIST-FILE", "RUN"];
+
+    private FloppyStation Station => appService.Floppy;
+
+    private IJSObjectReference? _archive;
+    private MachineConsole? _console;
+    private string[] _commands = MonitorCommands;
+
+    // The archive
+    private string _text = "";
+    private string _kind = "tests";
+    private string _sortBy = "name";
+    private bool _descending;
+    private int _offset;
+    private int _total;
+    private int _searchNumber;
+    private Disk[]? _rows;
+    private Disk? _selected;
+    private FileTable.Entry[]? _selectedFiles;
+    private string? _archiveError;
+
+    // The drives
+    private int _drive;
+    private FileTable.Entry[]? _driveFiles;
+    private string? _message;
+    private bool _isError;
+    private bool _working;
+
+    /// <summary>
+    /// A floppy to insert when the page opens: its number in the archive or the MD5 sum of its image.
+    /// </summary>
+    [Parameter, SupplyParameterFromQuery(Name = "disk")]
+    public string? WantedDisk { get; set; }
+
+    protected override void OnInitialized() => appService.OnMachineBatch += Refresh;
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        public string? Name { get; set; }
-        public string? Description { get; set; }
-        // wwwroot/Assets file streamed over the bus when this floppy is booted (null = not bootable yet).
-        public string? Asset { get; set; }
-    }
-
-
-    private string? loadedFloppy="";
-    private string? selectedFloppy="";
-    private MudTable<Floppy>? mudTableRef;
-    private int selectedRowNumber = -1;
-    private List<string> clickedEvents = new();
-
-    private Floppy? selectedFloppyItem;
-
-    private IEnumerable<Floppy> Floppies = new List<Floppy>()
-    {
-        new Floppy { Name = "210523E00-XX-01D", Description = "Test programs (INSTRUCTION-B)", Asset = "INSTRUCTION-B.BPUN" },
-        new Floppy { Name = "N-10-102-I", Description = "Sintran H Boot" },
-        new Floppy { Name = "N-10-102-II", Description = "Sintran H Data" },
-    };
-
-
-    private void RowClickEvent(TableRowClickEventArgs<Floppy> tableRowClickEventArgs)
-    {
-        clickedEvents.Add("Row has been clicked");
-    }
-
-    private string SelectedRowClassFunc(Floppy floppy, int rowNumber)
-    {
-        if (mudTableRef is null) return string.Empty;
-
-        if (selectedRowNumber == rowNumber)
+        if (!firstRender) return;
+        try
         {
-            selectedRowNumber = -1;
-            clickedEvents.Add("Selected Row: None");
-            return string.Empty;
+            _archive = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./script/archive.js");
         }
-        else if (mudTableRef.SelectedItem != null && mudTableRef.SelectedItem.Equals(floppy))
+        catch (JSException e)
         {
-            selectedRowNumber = rowNumber;
-            selectedFloppy = floppy.Name;
-            selectedFloppyItem = floppy;
-            clickedEvents.Add($"Selected Row: {rowNumber}");
-            return "selected";
-        }
-        else
-        {
-            return string.Empty;
-        }
-    }
-
-    async Task onPowerOnAndBootSelected()
-    {
-        // One click: fetch the selected shipped floppy, power on, wait for OPCOM, auto-type 1560$.
-        Floppy? f = selectedFloppyItem;
-        string? asset = f?.Asset;
-        if (string.IsNullOrEmpty(asset))
-        {
-            loadedFloppy = f?.Name is null ? "Select a floppy first" : $"{f.Name}: no image available";
+            _archiveError = FirstLine(e);
+            StateHasChanged();
             return;
         }
-        loadedFloppy = "Powering on & booting...";
-        bool ok = await appService.PowerOnAndBootAssetAsync(asset, 0x370);
-        loadedFloppy = ok
-            ? $"Booting {asset} (1560$) - open the Terminal to watch it run"
-            : $"Boot failed: {asset} not found";
+
+        await ListDriveAsync(_drive);
+        await LoadRowsAsync(0);
+        if (!string.IsNullOrEmpty(WantedDisk) && _archiveError is null) await InsertWantedAsync(WantedDisk);
+        StateHasChanged();
     }
 
-    async Task onInsertSelected()
+    private async Task InsertWantedAsync(string key)
     {
-        // Attach the selected shipped floppy onto the bus at device 1560 (no boot). The user boots
-        // it from the Terminal by powering on, waiting for "#", and typing 1560$.
-        Floppy? f = selectedFloppyItem;
-        string? asset = f?.Asset;
-        if (string.IsNullOrEmpty(asset))
+        Disk? wanted;
+        try
         {
-            loadedFloppy = f?.Name is null ? "Select a floppy first" : $"{f.Name}: no image available";
+            wanted = await _archive!.InvokeAsync<Disk?>("find", key);
+        }
+        catch (JSException e)
+        {
+            _archiveError = FirstLine(e);
             return;
         }
-        bool ok = await appService.AttachBpunAssetAsync(asset, 0x370);
-        loadedFloppy = ok
-            ? $"Inserted {asset} @ 1560 - boot it from the Terminal with 1560$"
-            : $"Insert failed: {asset} not found";
+
+        if (wanted is null)
+        {
+            Say($"The floppy {key} is not in the archive, or this machine cannot read it.", true);
+            return;
+        }
+
+        await SelectAsync(wanted);
+        await InsertFromArchiveAsync(wanted, 0, false);
     }
 
-    void onEject()
+    private static string FirstLine(JSException e) => e.Message.Split('\n')[0];
+
+    public async ValueTask DisposeAsync()
     {
-        loadedFloppy = "";
+        appService.OnMachineBatch -= Refresh;
+        if (_archive is not null) await _archive.DisposeAsync();
     }
 
-    // ---- Upload-your-own-image flow ----
-    private byte[]? uploadedBytes;
-    private string? uploadedName;
-    private string uploadStatus = "";
+    private void Say(string message, bool isError = false, bool working = false)
+    {
+        _message = message;
+        _isError = isError;
+        _working = working;
+    }
 
-    async Task OnFileSelected(InputFileChangeEventArgs e)
+    private static string Describe(Disk disk)
+    {
+        string text = disk.Product.Length > 0 ? disk.Product : "Product not known";
+        if (disk.Version.Length > 0) text += ", version " + disk.Version;
+        return $"{text}. {disk.Size / 1024} KB.";
+    }
+
+    #region Templates
+
+    private RenderFragment DriveFront(int unit, FloppyStation.Label? label) =>
+        @<div class="nd-drive @(label is null ? "empty" : "loaded") @(unit == _drive ? "selected" : "")" @onclick="() => SelectDriveAsync(unit)">
+            <div class="nd-drive-head">
+                <span class="nd-drive-number">Drive @unit</span>
+                <span class="nd-lamp @(Station.IsBusy(unit) ? "busy" : "")" title="Lights while the machine reads or writes"></span>
+            </div>
+            <div class="nd-slot">
+                @if (label is null)
+                {
+                    <span class="nd-slot-text">Drop an image here, or click to choose one</span>
+                    <InputFile class="nd-drop" title="Choose a floppy image or a :BPUN program" OnChange="e => OnFileAsync(unit, e)" @onclick:stopPropagation="true" />
+                }
+                else
+                {
+                    <div class="nd-label">
+                        <strong>@label.Name</strong>
+                        <span>@label.Detail</span>
+                    </div>
+                }
+            </div>
+            <div class="nd-drive-buttons">
+                @if (label is not null)
+                {
+                    @if (unit == 0)
+                    {
+                        <button class="nd-button start" @onclick="StartAsync" @onclick:stopPropagation="true">Start from this floppy</button>
+                    }
+                    <button class="nd-button" @onclick="() => Eject(unit)" @onclick:stopPropagation="true">Eject</button>
+                    <label class="nd-check" title="The machine cannot write on a protected floppy" @onclick:stopPropagation="true">
+                        <input type="checkbox" checked="@Station.Drives.IsReadOnly(unit)" @onchange="e => Station.Drives.SetReadOnly(unit, e.Value is true)" /> Write protect
+                    </label>
+                    @if (Station.Drives.IsModified(unit))
+                    {
+                        <button class="nd-button" title="The machine has written on this floppy" @onclick="() => DownloadAsync(unit)" @onclick:stopPropagation="true">Save a copy</button>
+                    }
+                }
+                else
+                {
+                    <span class="nd-hint">@(unit == 0 ? "The machine starts from this drive" : "Empty")</span>
+                }
+            </div>
+        </div>;
+
+    private RenderFragment KindButton(Kind kind) =>
+        @<button class="nd-chip @(_kind == kind.Id ? "on" : "")" @onclick="() => SetKindAsync(kind.Id)">@kind.Name</button>;
+
+    private RenderFragment ArchiveRow(Disk disk) =>
+        @<tr class="@(disk.Id == _selected?.Id ? "selected" : "")" @key="disk.Id" @onclick="() => SelectAsync(disk)" @ondblclick="() => InsertFromArchiveAsync(disk, _drive, false)">
+            <td>
+                <strong>@disk.Name</strong>
+                @if (disk.Starts) { <span class="nd-tag start" title="The machine can start from this floppy">starts</span> }
+                @if (disk.Tests) { <span class="nd-tag test">tests</span> }
+                @if (disk.Damaged) { <span class="nd-tag bad" title="Parts of this floppy could not be read when it was copied">damaged</span> }
+            </td>
+            <td>@disk.Product <small>@disk.ProductId</small></td>
+            <td>@disk.Version</td>
+            <td class="number">@disk.FileCount</td>
+        </tr>;
+
+    private RenderFragment InsertButton(Disk disk, int unit) =>
+        @<button class="nd-button" disabled="@_working" @onclick="() => InsertFromArchiveAsync(disk, unit, false)">Insert in drive @unit</button>;
+
+    #endregion Templates
+
+    #region Archive
+
+    private async Task LoadRowsAsync(int offset)
+    {
+        if (_archive is null) return;
+        int number = ++_searchNumber;
+        try
+        {
+            SearchResult found = await _archive.InvokeAsync<SearchResult>("search", _text, _kind, _sortBy, _descending, Math.Max(0, offset), PageSize);
+            if (number != _searchNumber) return; // a newer search is on its way
+            _archiveError = null;
+            _rows = found.Rows;
+            _total = found.Total;
+            _offset = Math.Max(0, offset);
+        }
+        catch (JSException e)
+        {
+            _archiveError = FirstLine(e);
+        }
+        StateHasChanged();
+    }
+
+    private Task OnSearchAsync(ChangeEventArgs e)
+    {
+        _text = e.Value?.ToString() ?? "";
+        return LoadRowsAsync(0);
+    }
+
+    private Task SetKindAsync(string kind)
+    {
+        _kind = kind;
+        return LoadRowsAsync(0);
+    }
+
+    private Task SortAsync(string column)
+    {
+        _descending = column == _sortBy && !_descending;
+        _sortBy = column;
+        return LoadRowsAsync(0);
+    }
+
+    private string Arrow(string column) => column != _sortBy ? "" : _descending ? "▼" : "▲";
+
+    private async Task SelectAsync(Disk disk)
+    {
+        _selected = disk;
+        _selectedFiles = null;
+        try
+        {
+            _selectedFiles = await _archive!.InvokeAsync<FileTable.Entry[]>("files", disk.Id);
+        }
+        catch (JSException e)
+        {
+            Say($"The files on {disk.Name} could not be listed: {FirstLine(e)}", true);
+        }
+    }
+
+    private async Task InsertFromArchiveAsync(Disk disk, int unit, bool start)
+    {
+        if (_archive is null || _working) return;
+        Say($"Fetching {disk.Name}…", working: true);
+        StateHasChanged();
+        byte[] image;
+        try
+        {
+            image = await _archive.InvokeAsync<byte[]>("image", disk.Id);
+        }
+        catch (JSException e)
+        {
+            Say($"{disk.Name} could not be fetched: {FirstLine(e)}", true);
+            return;
+        }
+
+        string detail = $"{disk.ProductId} {disk.Version}".Trim();
+        await InsertAsync(unit, image, new FloppyStation.Label(disk.Name, detail, disk.Id));
+        _selected = null; // the files of the drive, which can be run, take the place of those of the archive
+        if (start) await StartAsync();
+    }
+
+    #endregion Archive
+
+    #region Drives
+
+    // The DMA card's own words when it finds the start program of an early FLO-MON, since the last power-on.
+    private bool NeedsOldCard
+    {
+        get
+        {
+            if (Station.UsesOldCard) return false;
+            string text = appService.ConsoleText;
+            return text.LastIndexOf("WRONG BOOTSTTRAP", StringComparison.Ordinal) > text.LastIndexOf("POWER ON", StringComparison.Ordinal);
+        }
+    }
+
+    private void ChangeCard(bool old)
+    {
+        if (old == Station.UsesOldCard) return;
+        appService.SetPower(false);
+        Station.ChangeCard(old);
+        Say(old ? "The PIO card is in the machine. It reads single density floppies." : "The DMA card is in the machine.");
+    }
+
+    private Task StartWithOldCardAsync()
+    {
+        ChangeCard(true);
+        return StartAsync();
+    }
+
+    private async Task InsertAsync(int unit, byte[] image, FloppyStation.Label label)
+    {
+        Station.Insert(unit, image, label);
+        Say($"{label.Name} is in drive {unit}.");
+        _drive = unit;
+        await ListDriveAsync(unit);
+    }
+
+    private async Task ListDriveAsync(int unit)
+    {
+        _driveFiles = null;
+        byte[]? image = Station.Drives.GetImage(unit);
+        if (_archive is null || image is null) return;
+        try
+        {
+            Listing? listing = await _archive.InvokeAsync<Listing?>("filesOnImage", unit, image);
+            _driveFiles = listing?.Files;
+        }
+        catch (JSException e)
+        {
+            Say("The files on the floppy could not be listed: " + FirstLine(e), true);
+        }
+    }
+
+    private async Task SelectDriveAsync(int unit)
+    {
+        _drive = unit;
+        _selected = null;
+        await ListDriveAsync(unit);
+    }
+
+    private void Eject(int unit)
+    {
+        string name = Station.LabelOf(unit)?.Name ?? "";
+        Station.Eject(unit);
+        if (unit == _drive) _driveFiles = null;
+        Say($"{name} is out of drive {unit}.");
+    }
+
+    private async Task StartAsync()
+    {
+        appService.StartFloppy();
+        _selected = null;
+        await SelectDriveAsync(0);
+        Say($"Starting from {Station.LabelOf(0)?.Name}. Click the console to type.");
+        if (_console is not null) await _console.FocusAsync();
+    }
+
+    private async Task DownloadAsync(int unit)
+    {
+        byte[]? image = Station.Drives.GetImage(unit);
+        if (_archive is null || image is null) return;
+        try
+        {
+            await _archive.InvokeVoidAsync("download", Station.LabelOf(unit)!.Name + ".img", image);
+        }
+        catch (JSException e)
+        {
+            Say("The copy could not be saved: " + FirstLine(e), true);
+        }
+    }
+
+    private async Task OnFileAsync(int unit, InputFileChangeEventArgs e)
     {
         try
         {
-            IBrowserFile file = e.File;
-            uploadedName = file.Name;
-            using MemoryStream ms = new MemoryStream();
-            // 2 MB cap is plenty for any BPUN (largest shipped image is ~50 KB).
-            await file.OpenReadStream(2 * 1024 * 1024).CopyToAsync(ms);
-            uploadedBytes = ms.ToArray();
-            uploadStatus = $"Loaded '{uploadedName}' ({uploadedBytes.Length} bytes) - now Insert it, then type the load command in the Terminal.";
+            using MemoryStream bytes = new MemoryStream();
+            await e.File.OpenReadStream(LargestUpload).CopyToAsync(bytes);
+            byte[] image = bytes.ToArray();
+            string name = e.File.Name;
+            if (name.EndsWith(".gz", StringComparison.OrdinalIgnoreCase))
+            {
+                bytes.Position = 0;
+                using GZipStream packed = new GZipStream(bytes, CompressionMode.Decompress);
+                using MemoryStream unpacked = new MemoryStream();
+                await packed.CopyToAsync(unpacked);
+                image = unpacked.ToArray();
+                name = name[..^3];
+            }
+
+            if (name.EndsWith(".bpun", StringComparison.OrdinalIgnoreCase))
+            {
+                await StartProgramAsync(image, name);
+            }
+            else if (NdFloppyDma.CanReadImage(image.Length))
+            {
+                await InsertAsync(unit, image, new FloppyStation.Label(Path.GetFileNameWithoutExtension(name), "Your own file", null));
+            }
+            else
+            {
+                Say($"{name} has {image.Length} bytes. That is not the size of a floppy this card can read.", true);
+            }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or InvalidDataException)
         {
-            uploadedBytes = null;
-            uploadStatus = $"Upload failed: {ex.Message}";
+            Say($"{e.File.Name} could not be read: {ex.Message}", true);
         }
     }
 
-    void onPowerOnAndBootUpload(int deviceBase)
+    #endregion Drives
+
+    #region Programs
+
+    private async Task RunAsync(FileTable.Entry file)
     {
-        if (uploadedBytes is null)
+        try
         {
-            uploadStatus = "Pick a .BPUN file first.";
-            return;
+            byte[] program = await _archive!.InvokeAsync<byte[]>("readFile", _drive, file.User, file.Name);
+            await StartProgramAsync(program, file.Name);
         }
-        bool tape = deviceBase == 0x100;
-        // One click: attach the uploaded image, power on, wait for OPCOM, auto-type the command.
-        appService.PowerOnAndBoot(uploadedBytes, deviceBase);
-        loadedFloppy = $"{uploadedName} @ device {(tape ? "400 (paper tape)" : "1560 (floppy)")}";
-        uploadStatus = $"Booting '{uploadedName}' with {(tape ? "400$" : "1560$")} - open the Terminal to watch it run.";
+        catch (JSException e)
+        {
+            Say($"{file.Name} could not be read: {FirstLine(e)}", true);
+        }
     }
 
-    void onAttach(int deviceBase)
+    private async Task StartInstructionTestAsync()
     {
-        if (uploadedBytes is null)
-        {
-            uploadStatus = "Pick a .BPUN file first.";
-            return;
-        }
-        bool tape = deviceBase == 0x100;
-        string command = tape ? "400$" : "1560$";
-        // Plug it onto the bus WITHOUT booting - the user types the command in the Terminal.
-        appService.AttachBinaryLoadDevice(uploadedBytes, deviceBase);
-        loadedFloppy = $"{uploadedName} @ device {(tape ? "400 (paper tape)" : "1560 (floppy)")}";
-        uploadStatus = $"Inserted '{uploadedName}'. Go to the Terminal, power on, wait for '#', then type  {command}  to load & run it.";
+        const string Name = "INSTRUCTION-B.BPUN";
+        byte[]? program = await appService.GetAssetAsync(Name);
+        if (program is null) Say(Name + " could not be fetched.", true);
+        else await StartProgramAsync(program, Name);
     }
+
+    private async Task StartProgramAsync(byte[] program, string name)
+    {
+        appService.StartProgram(program, name);
+        Say($"Starting {name} from paper tape. Click the console to type.");
+        if (_console is not null) await _console.FocusAsync();
+    }
+
+    #endregion Programs
 }

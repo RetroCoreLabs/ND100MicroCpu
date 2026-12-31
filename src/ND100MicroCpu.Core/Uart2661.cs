@@ -437,7 +437,7 @@ namespace ND100MicroCpu.Core
         #region READ 
         internal ushort Read(byte address)
         {
-            Logger.Log($"Uart2661.Read({address})", Logger.LogLevel.CPU);
+            if (Logger.IsLogEnabled(Logger.LogLevel.CPU)) Logger.Log($"Uart2661.Read({address})", Logger.LogLevel.CPU);
             switch (address)
             {
                 case 0x00: // Read receive holding register 
@@ -549,7 +549,7 @@ namespace ND100MicroCpu.Core
         #region WRITE
         internal void Write(byte address, byte data)
         {
-            Logger.Log($"Uart2661.Write({address}, 0x{data:X2})", Logger.LogLevel.CPU);
+            if (Logger.IsLogEnabled(Logger.LogLevel.CPU)) Logger.Log($"Uart2661.Write({address}, 0x{data:X2})", Logger.LogLevel.CPU);
 
             switch (address)
             {

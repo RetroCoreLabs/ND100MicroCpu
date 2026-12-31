@@ -498,14 +498,14 @@ namespace ND100MicroCpu.Core
             busCycle = BusCycle.Idle;
             if (busExamine)
             {
-                hw.cpu_regs.DBR = memory.ReadPhysicalMemory(busAddress, true);
+                hw.cpu_regs.DBR = BusRead(busAddress, true, PesFetch);
                 return Nd100Fault.None;
             }
 
             if (microCode.IDBsource != IDBSource.DBR) return Nd100Fault.None;
 
             uint physical = MemoryManagement.Translate(busVirtualAddress, busAccess, busAlternative, out Nd100Fault fault);
-            if (fault == Nd100Fault.None) hw.cpu_regs.DBR = memory.ReadPhysicalMemory(physical);
+            if (fault == Nd100Fault.None) hw.cpu_regs.DBR = BusRead(physical, false, busAccess == Nd100Access.Fetch ? PesFetch : (ushort)0);
             return fault;
         }
 
@@ -523,11 +523,11 @@ namespace ND100MicroCpu.Core
                 busCycle = BusCycle.Idle;
                 if (busExamine)
                 {
-                    memory.WritePhysicalMemory(busAddress, data, true);
+                    BusWrite(busAddress, data, true, PesFetch);
                     return Nd100Fault.None;
                 }
                 uint physical = MemoryManagement.Translate(busVirtualAddress, Nd100Access.Write, busAlternative, out Nd100Fault fault);
-                if (fault == Nd100Fault.None) memory.WritePhysicalMemory(physical, data);
+                if (fault == Nd100Fault.None) BusWrite(physical, data);
                 return fault;
             }
 
@@ -541,8 +541,10 @@ namespace ND100MicroCpu.Core
                 {
                     // The low two bits of the code tell the level: 4, 11, 22 and 43 octal for 10 to 13.
                     int code = iobus.Ident(10 + (deviceAddress & 0x03));
-                    if (code >= 0) readData = (ushort)code;
-                    else hw.SetInternalInterrupt(InterruptPin.IOXERR);
+                    // Nobody answers: nothing drives the bus and A becomes 0. TPE-MON-100 B00 and B01 count on
+                    // it when they start; section 6.7.4 of ND-06.015.02 only describes what an answer looks like.
+                    readData = (ushort)Math.Max(code, 0);
+                    if (code < 0) hw.SetInternalInterrupt(InterruptPin.IOXERR);
                 }
                 else
                 {

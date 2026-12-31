@@ -8,6 +8,7 @@
 using System.Diagnostics;
 using ND100MicroCpu.Core;
 using ND100MicroCpu.Core.Common;
+using ND100MicroCpu.Core.NDBus;
 using ND100MicroCpu.Core.Support;
 using static ND100MicroCpu.Core.Enums;
 
@@ -25,7 +26,19 @@ namespace ND100MicroCpu.Machine
         }
 
 
-        public bool Initialize()
+        /// <summary>
+        /// Switches the machine on and starts a program.
+        /// </summary>
+        /// <param name="floppyPath">
+        /// A floppy image to start from, or null for the test program INSTRUCTION-B.
+        /// </param>
+        /// <param name="oldFloppyCard">
+        /// True for the floppy card without DMA.
+        /// </param>
+        /// <returns>
+        /// False when the floppy cannot be used.
+        /// </returns>
+        public bool Initialize(string? floppyPath = null, bool oldFloppyCard = false)
         {
 
             //Logger.SetDestination(Logger.LogDestination.Nats);
@@ -49,7 +62,11 @@ namespace ND100MicroCpu.Machine
             // straight into RAM, bypassing the microcode loader entirely - kept here for reference:
             //   FileHelper.LoadBPUN(@"BPUN\INSTRUCTION-B.BPUN", cpu.memory.Raw);
             // The BPUN images are copied next to the exe by the project file; find them there, not in the current directory.
-            if (!BootFromBpunOverBus(System.IO.Path.Combine(AppContext.BaseDirectory, "BPUN", "INSTRUCTION-B.BPUN")))
+            if (floppyPath != null)
+            {
+                if (!BootFromFloppy(floppyPath, oldFloppyCard)) return false;
+            }
+            else if (!BootFromBpunOverBus(System.IO.Path.Combine(AppContext.BaseDirectory, "BPUN", "INSTRUCTION-B.BPUN")))
             {
                 Console.WriteLine("BUS BOOT FAILED");
                 Debug.Assert(false);
@@ -151,7 +168,32 @@ namespace ND100MicroCpu.Machine
                 return false;
             }
             byte[] image = System.IO.File.ReadAllBytes(bpunPath);
+            return LoadOverBus(new NdBinaryLoadDevice(image));
+        }
 
+        // The floppy goes into drive 0 of a real floppy card, and the card's own start program does the rest.
+        private bool BootFromFloppy(string path, bool oldCard)
+        {
+            if (!File.Exists(path))
+            {
+                Console.WriteLine($"Floppy image not found: {path}");
+                return false;
+            }
+
+            byte[] image = File.ReadAllBytes(path);
+            if (!NdFloppyDma.CanReadImage(image.Length))
+            {
+                Console.WriteLine($"{path} has {image.Length} bytes; that is no floppy format the machine reads.");
+                return false;
+            }
+
+            FloppyDrives drives = new FloppyDrives();
+            drives.Insert(0, image);
+            return LoadOverBus(oldCard ? new NdFloppyPio(0, drives) : new NdFloppyDma(0, cpu.iobus.Dma, drives));
+        }
+
+        private bool LoadOverBus(INDBusDevice device)
+        {
             // Bring the CPU to the OPCOM wait state (self-test must pass and reach a FETCH).
             cpu.hw.mic.LatchMap(0);
             int budget = cpuType != CPUType.ND120 ? 300000 : 7000000;
@@ -167,8 +209,8 @@ namespace ND100MicroCpu.Machine
                 return false;
             }
 
-            // Plug the image onto the bus as the floppy binary-load device, then type "1560$".
-            cpu.iobus.Attach(new ND100MicroCpu.Core.NDBus.NdBinaryLoadDevice(image));
+            // Plug the device onto the bus as the floppy, then type "1560$".
+            cpu.iobus.Attach(device);
             Run(420000);                        // let MOPC settle into its input loop (~few 20ms polls)
             const string loadCmd = "1560$";
             for (int i = 0; i < loadCmd.Length; i++)
@@ -185,7 +227,8 @@ namespace ND100MicroCpu.Machine
             bool loop = true;
             do
             {
-                Run(1000);
+                // About 5 ms of host time. Asking Windows for a key takes long, so it is not done more often than that.
+                Run(20_000);
 
                 if (Console.KeyAvailable)
                 {

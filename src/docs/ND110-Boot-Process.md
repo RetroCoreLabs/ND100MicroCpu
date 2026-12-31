@@ -458,7 +458,8 @@ The microcode boot flow is executed by the emulator in `ND100MicroCpu.Core`. The
 | EAUTO~ flag | `Uart.cs` | Controls MACL → STOP vs MACL → ALD path |
 | IOX and IDENT | `Cpu.cs`, `NDBus/NDBus.cs` | Go out on the I/O bus; the device that owns the address answers. No device gives an IOX error interrupt |
 | Binary load from floppy or paper tape | `NDBus/NdBinaryLoadDevice.cs` | The console command `1560$` or `400$` loads a BPUN image, byte by byte, with the microcode's own loader |
-| Floppy DMA controller | `NDBus/NdFloppyDma.cs` | Present as a bus device, with autoload |
+| Floppy card with DMA | `NDBus/NdFloppyDma*.cs` | Reads and writes floppy images; `1560$` and `21560&` start a floppy |
+| Floppy card without DMA | `NDBus/NdFloppyPio.cs` | Single density, with the start program in its PROM; `1560$` starts a floppy |
 
 ### What is not there
 
@@ -506,7 +507,9 @@ Used by **ETLO1** binary loader (ALD 1, load code 1560, bit 13 = 0).
 | 14 | Recalibrate | 0 |
 | 15 | Control Reset | 0 |
 
-The microcode sends **4005₈** = 0b_100_000_000_101 = **Autoload (bit 2) + ReadID (bit 11)** via DVACT. This tells the PIO floppy controller to perform an autoload/boot sequence.
+The microcode sends **4005₈** = 0b_100_000_000_101 = **Autoload (bit 2) + ReadID (bit 11)** via DVACT. Bit 2 connects the PROM of the card in place of the buffer. Every read of N+0 then gives the next byte of a program in paper tape format, and the CPU loads and starts that program. It selects drive 0, reads sector 1 of track 0 and loads the program it finds there. `NDBusFloppyPIO` in RetroCore takes a shorter way.
+
+The microcode writes 4005₈ again before every byte. The test program FLOPPY-FU-1986F reads the PROM with one write and no more. Both work only if a repeated bit 2 does not start the PROM from the beginning.
 
 **PIO Status Register 1 bits (IOX N+2 = RSR1):**
 
@@ -542,7 +545,7 @@ Also at address 1560 but with **different register semantics**. The DMA controll
 | 5 | Enable Streamer | 0 |
 | 8 | Execute Command | 0 |
 
-**With 4005₈ = bit 2 + bit 11 set**: The DMA controller sees **ActivateAutoload = 1** and calls its internal `ExecuteAutoload()` microprogram, which DMA-transfers the boot code (BPUN bootstrapper) from the floppy's first sector directly into ND-100 memory — no further IOX interaction needed from the CPU microcode.
+**With 4005₈ = bit 2 + bit 11 set**: The DMA controller sees **ActivateAutoload = 1** and calls its internal `ExecuteAutoload()` microprogram, which reads the start program from the floppy. The CPU microcode then takes it byte by byte: it polls N+2 and reads N+0, the same as from the older card. The other way is `21560&` (bit 13 set): the MASS loader has the card write the first 1024 words to memory address 0 by DMA.
 
 **DMA Status Register 1 bits (IOX N+2 = RSR1):**
 
@@ -1743,19 +1746,17 @@ flowchart TD
     PIO_BIN --> PIO_DONE["CPU loads program<br/>via PIO transfers"]
 
     PIO_OR_DMA -->|"DMA Controller (3112)"| DMA["DMA: ActivateAutoload bit (2)<br/>Controller runs internal<br/>microprogram"]
-    DMA --> DMA_BOOT["Controller DMA-transfers<br/>BPUN bootstrapper<br/>directly to ND-100 memory"]
-    DMA_BOOT --> DMA_STATUS["Sets ReadyForTransfer<br/>in RSR1"]
-    DMA_STATUS --> DMA_DONE["INCH sees ready,<br/>reads status,<br/>boot continues"]
+    DMA --> DMA_BOOT["Controller reads the start<br/>program from the floppy"]
+    DMA_BOOT --> DMA_STATUS["ReadyForTransfer in RSR1<br/>for every byte"]
+    DMA_STATUS --> DMA_DONE["INCH reads the program<br/>byte by byte, BIN starts it"]
 
     style PIO fill:#3F51B5,stroke:#283593,stroke-width:2px,color:#fff
     style DMA fill:#009688,stroke:#00695C,stroke-width:2px,color:#fff
 ```
 
 The key difference: **both controllers respond to the same IOX addresses and the same 4005₈ control word**, but interpret it differently:
-- **PIO**: Bit 2 = "Autoload" flag, bit 11 = "ReadID" command. The controller enters a state where data is available byte-by-byte via IOX N+0, polled through IOX N+2.
-- **DMA**: Bit 2 = "ActivateAutoload" triggers the controller's internal boot microprogram. The controller autonomously DMA-transfers the boot code into ND-100 memory, then signals completion.
-
-After the DMA controller finishes its autoload, the ETLO1 loop in the CPU microcode continues — but by that point, the boot code is already in memory. The controller's `InitializeForBoot()` sets the state so subsequent IOX reads return appropriate responses.
+- **PIO**: Bit 2 = "Autoload" flag, bit 11 = "ReadID" command. The bytes come from the PROM on the card, one for each IOX N+0, polled through IOX N+2.
+- **DMA**: Bit 2 = "ActivateAutoload" triggers the controller's internal boot microprogram. The bytes come from the floppy, one for each IOX N+0, polled through IOX N+2.
 
 ---
 

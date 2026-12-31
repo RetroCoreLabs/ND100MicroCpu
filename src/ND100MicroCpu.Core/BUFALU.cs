@@ -634,7 +634,7 @@ namespace ND100MicroCpu.Core
         public void WriteRegister(ushort reg, ushort value)
         {
             RegisterEnum re = (RegisterEnum)reg;
-            Logger.Log($"ALU.W: R:{re} [{Utils.Int2Oct(reg)}] V:{Utils.Int2Oct(value)}", Logger.LogLevel.Opcodes);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"ALU.W: R:{re} [{Utils.Int2Oct(reg)}] V:{Utils.Int2Oct(value)}", Logger.LogLevel.Opcodes);
 
             ALURAM.UIWrite(0, reg, value);
             //Registers[reg & 0xF] = value;
@@ -712,7 +712,7 @@ namespace ND100MicroCpu.Core
             //ushort value = Registers[reg & 0xF];
             ushort value = ALURAM.UIRead(0, reg);
             if (doLog)
-                Logger.Log($"ALU.R: R:{re} [{Utils.Int2Oct(reg)}]  V:{Utils.Int2Oct(value)}", Logger.LogLevel.Opcodes);
+                if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"ALU.R: R:{re} [{Utils.Int2Oct(reg)}]  V:{Utils.Int2Oct(value)}", Logger.LogLevel.Opcodes);
             return value;
         }
 
@@ -975,7 +975,7 @@ namespace ND100MicroCpu.Core
                                               // (Q handled by the QSEL model above: Q>>1, Q15 := F[0] hardwired)
                     Y = (ushort)F;
 
-                    Logger.Log($"ALU shift RQ: M:{ShiftMode} D:{aluDestination}", Logger.LogLevel.Opcodes);
+                    if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"ALU shift RQ: M:{ShiftMode} D:{aluDestination}", Logger.LogLevel.Opcodes);
 
                     // RAM FUNCTION, LOAD: F/2->B
                     ushort tmpF = ExecuteShift(F, AluShiftDir.RIGHT, AluShiftRegister.F);
@@ -988,7 +988,7 @@ namespace ND100MicroCpu.Core
                 case ALUDestination.ALUD_SRB: // RAMD // F/2 =>B 
                     Y = (ushort)F;
 
-                    Logger.Log($"ALU shift R: M:{ShiftMode} D:{aluDestination}", Logger.LogLevel.Opcodes);
+                    if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"ALU shift R: M:{ShiftMode} D:{aluDestination}", Logger.LogLevel.Opcodes);
 
 
                     // RAM FUNCTION, LOAD: F/2->B

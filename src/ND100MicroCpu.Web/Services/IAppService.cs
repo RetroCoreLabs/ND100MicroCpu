@@ -41,6 +41,11 @@ namespace ND100MicroCpu.Web.Services
             BuildCpu(_selectedCpuType);
         }
 
+        /// <summary>
+        /// The floppy drives, their card and the paper tape reader.
+        /// </summary>
+        public FloppyStation Floppy { get; } = new FloppyStation();
+
         // --- CPU type selection (drives which microcode ROM + listing the whole app uses) ---
 
         private ND100MicroCpu.Core.Enums.CPUType _selectedCpuType = ND100MicroCpu.Core.Enums.CPUType.ND110;
@@ -95,6 +100,9 @@ namespace ND100MicroCpu.Web.Services
             {
                 if (_cpu.hw.uart2661 != null) _cpu.hw.uart2661.OnTextOutput += Uart_OnTextOutput;
             }
+
+            // The new CPU comes with an empty bus. The floppy card goes back in; the diskettes stay in the drives.
+            Floppy.PlugInto(_cpu.iobus);
         }
         #region Properties for keeping state when navigating pages
 
@@ -313,55 +321,21 @@ namespace ND100MicroCpu.Web.Services
         }
 
         /// <summary>
-        /// Fetch a .BPUN image from wwwroot/Assets and plug it onto the bus at the given device
-        /// number (0x370 = 1560 floppy, 0x100 = 400 paper tape), WITHOUT booting it - the "insert
-        /// the disk" step. Booting happens from the Terminal page: the CPU only ticks while the
-        /// machine is powered on there, so the operator powers on, waits for the OPCOM "#" prompt,
-        /// and types the load command ("1560$" / "400$") to stream the image in and run it.
-        /// Returns false if the asset could not be fetched.
+        /// Fetches a file that belongs to the web site.
         /// </summary>
-        public async Task<bool> AttachBpunAssetAsync(string assetName, int deviceBase)
+        /// <param name="assetName">
+        /// File name under Assets.
+        /// </param>
+        /// <returns>
+        /// The bytes, or null when the file is not there.
+        /// </returns>
+        public async Task<byte[]?> GetAssetAsync(string assetName)
         {
-            if (string.IsNullOrEmpty(_baseAddress)) return false;
+            if (string.IsNullOrEmpty(_baseAddress)) return null;
 
             HttpClient http = new HttpClient { BaseAddress = new Uri(_baseAddress) };
-            var resp = await http.GetAsync($"Assets/{assetName}");
-            if (!resp.IsSuccessStatusCode) return false;
-            byte[] image = await resp.Content.ReadAsByteArrayAsync();
-
-            AttachBinaryLoadDevice(image, deviceBase);
-            return true;
-        }
-
-        /// <summary>
-        /// Fetch a .BPUN from wwwroot/Assets and boot it in one shot from any page: attach it,
-        /// power on, and auto-type the load command once OPCOM is ready (see PowerOnAndBoot).
-        /// Returns false if the asset could not be fetched.
-        /// </summary>
-        public async Task<bool> PowerOnAndBootAssetAsync(string assetName, int deviceBase)
-        {
-            if (string.IsNullOrEmpty(_baseAddress)) return false;
-
-            HttpClient http = new HttpClient { BaseAddress = new Uri(_baseAddress) };
-            var resp = await http.GetAsync($"Assets/{assetName}");
-            if (!resp.IsSuccessStatusCode) return false;
-            byte[] image = await resp.Content.ReadAsByteArrayAsync();
-
-            PowerOnAndBoot(image, deviceBase);
-            return true;
-        }
-
-        /// <summary>
-        /// Plug a binary-load image onto the bus at the given device number, WITHOUT booting it -
-        /// the "insert the disk / mount the tape" step. The operator then powers on / boots and
-        /// types the load command at the terminal themselves ("1560$" for a floppy at 1560, "400$"
-        /// for the paper-tape reader at 400). Use <see cref="PowerOnAndBootAssetAsync"/> for the one-shot
-        /// insert-and-boot instead. deviceBase is the octal device number as an int
-        /// (0x370 = 1560 floppy, 0x100 = 400 paper tape).
-        /// </summary>
-        public void AttachBinaryLoadDevice(byte[] image, int deviceBase)
-        {
-            Cpu.iobus.Attach(new ND100MicroCpu.Core.NDBus.NdBinaryLoadDevice(image, deviceBase));
+            using HttpResponseMessage answer = await http.GetAsync($"Assets/{assetName}");
+            return answer.IsSuccessStatusCode ? await answer.Content.ReadAsByteArrayAsync() : null;
         }
 
         #region Machine power + global CPU ticker (so boot works from ANY page)
@@ -516,18 +490,42 @@ namespace ND100MicroCpu.Web.Services
         }
 
         /// <summary>
-        /// Boot an image from ANY page: attach it onto the bus, power the machine on (master clear
-        /// -> self-test -> OPCOM), and once OPCOM is ready automatically type the load command
-        /// ("1560$" for a floppy at 1560, "400$" for the paper-tape reader at 400). The operator
-        /// can watch it on the Terminal page. If the machine is already on, this re-master-clears
-        /// it so the load starts from a clean OPCOM prompt.
+        /// Turns the machine on and starts the diskette in drive 0, as an operator does with "1560$".
         /// </summary>
-        public void PowerOnAndBoot(byte[] image, int deviceBase)
+        public void StartFloppy() => PowerOnAndType("1560$");
+
+        /// <summary>
+        /// Puts one program file in the paper tape reader, turns the machine on and starts it with "400$".
+        /// </summary>
+        /// <param name="program">
+        /// The program file (:BPUN).
+        /// </param>
+        /// <param name="name">
+        /// Its name, for the screen.
+        /// </param>
+        public void StartProgram(byte[] program, string name)
         {
-            AttachBinaryLoadDevice(image, deviceBase);
-            _bootCommand = deviceBase == 0x100 ? "400$" : "1560$";
+            Floppy.LoadTape(program, name);
+            PowerOnAndType("400$");
+        }
+
+        private void PowerOnAndType(string command)
+        {
+            _bootCommand = command;
             _bootPending = true;
             SetPower(true); // resets to a fresh OPCOM and starts (or restarts) the ticker
+        }
+
+        /// <summary>
+        /// Types text on the console of the machine.
+        /// </summary>
+        /// <param name="text">
+        /// The characters; a carriage return is "\r".
+        /// </param>
+        public void TypeOnConsole(string text)
+        {
+            if (!_powerOn) return;
+            for (int i = 0; i < text.Length; i++) _cpu.hw.AddConsoleChar(text[i]);
         }
 
         #endregion Machine power + global CPU ticker

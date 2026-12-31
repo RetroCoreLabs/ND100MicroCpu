@@ -5,6 +5,8 @@
 // ND100MicroCpu — Running yesterday's micro code on today's machines
 //
 
+using System;
+
 namespace ND100MicroCpu.Core.NDBus
 {
     /// <summary>
@@ -36,6 +38,7 @@ namespace ND100MicroCpu.Core.NDBus
     public sealed class MemoryDmaBus : ISystemBus
     {
         private readonly Memory _memory;
+        private readonly Action<uint>? _noMemory;
 
         /// <summary>
         /// Gives DMA devices access to the machine memory.
@@ -43,8 +46,12 @@ namespace ND100MicroCpu.Core.NDBus
         /// <param name="memory">
         /// The memory to read and write.
         /// </param>
-        public MemoryDmaBus(Memory memory)
+        /// <param name="noMemory">
+        /// Called with the word address when a device asks for memory that is not there.
+        /// </param>
+        public MemoryDmaBus(Memory memory, Action<uint>? noMemory = null)
         {
+            _noMemory = noMemory;
             _memory = memory;
         }
 
@@ -59,7 +66,9 @@ namespace ND100MicroCpu.Core.NDBus
         /// </returns>
         public int ReadMemory16(uint byteAddress)
         {
-            return _memory.ReadPhysicalMemory(byteAddress >> 1);
+            uint address = byteAddress >> 1;
+            if (address >= Memory.MemorySize) _noMemory?.Invoke(address);
+            return _memory.DmaRead(address);
         }
 
         /// <summary>
@@ -73,7 +82,9 @@ namespace ND100MicroCpu.Core.NDBus
         /// </param>
         public void WriteMemory16(uint byteAddress, ushort data)
         {
-            _memory.WritePhysicalMemory(byteAddress >> 1, data);
+            uint address = byteAddress >> 1;
+            if (address >= Memory.MemorySize) _noMemory?.Invoke(address);
+            _memory.DmaWrite(address, data);
         }
     }
 }

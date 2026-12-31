@@ -1,0 +1,98 @@
+@* The files on a floppy. Whole programs (:BPUN) get a "Run" button when the page can run them. *@
+
+@if (Files is null)
+{
+    <p class="nd-hint">Reading the files…</p>
+}
+else
+{
+    <div class="nd-files">
+        <table class="nd-table">
+            <thead>
+                <tr>
+                    <th @onclick="@(() => Sort(0))">File @Arrow(0)</th>
+                    <th @onclick="@(() => Sort(1))">User @Arrow(1)</th>
+                    <th class="number" @onclick="@(() => Sort(2))">Bytes @Arrow(2)</th>
+                    @if (OnRun.HasDelegate) { <th></th> }
+                </tr>
+            </thead>
+            <tbody>
+                <Repeat Items="_sorted" TItem="Entry" Context="file">@Row(file)</Repeat>
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// A file on a floppy.
+    /// </summary>
+    public sealed record Entry(string Name, string User, long Bytes);
+
+    /// <summary>
+    /// The files, or null while they are being read.
+    /// </summary>
+    [Parameter]
+    public Entry[]? Files { get; set; }
+
+    /// <summary>
+    /// Called with a program the user wants to run.
+    /// </summary>
+    [Parameter]
+    public EventCallback<Entry> OnRun { get; set; }
+
+    private Entry[] _sorted = [];
+    private Entry[]? _last;
+    private int _column;
+    private bool _descending;
+
+    private RenderFragment Row(Entry file) =>
+        @<tr>
+            <td>@file.Name</td>
+            <td>@file.User</td>
+            <td class="number">@file.Bytes</td>
+            @if (OnRun.HasDelegate)
+            {
+                <td class="number">
+                    @if (file.Name.EndsWith(":BPUN", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <button class="nd-button" @onclick="() => OnRun.InvokeAsync(file)">Run</button>
+                    }
+                </td>
+            }
+        </tr>;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_last, Files)) return;
+        _last = Files;
+        Arrange();
+    }
+
+    private void Sort(int column)
+    {
+        _descending = column == _column && !_descending;
+        _column = column;
+        Arrange();
+    }
+
+    private void Arrange()
+    {
+        _sorted = Files is null ? [] : (Entry[])Files.Clone();
+        Array.Sort(_sorted, Compare);
+    }
+
+    private int Compare(Entry a, Entry b)
+    {
+        int order = _column switch
+        {
+            1 => string.CompareOrdinal(a.User, b.User),
+            2 => a.Bytes.CompareTo(b.Bytes),
+            _ => 0
+        };
+        if (order == 0) order = string.CompareOrdinal(a.Name, b.Name);
+        return _descending ? -order : order;
+    }
+
+    private string Arrow(int column) => column != _column ? "" : _descending ? "▼" : "▲";
+}

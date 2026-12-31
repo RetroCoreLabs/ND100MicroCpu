@@ -41,21 +41,21 @@ namespace ND100MicroCpu.Core
         public void Latch(ushort data, string source = "")
         {
             string ext = "";
-            if (!string.IsNullOrEmpty(source))
+            if (!string.IsNullOrEmpty(source) && Logger.IsLogEnabled(Logger.LogLevel.Opcodes))
                 ext = $" <= {source}";
 
 
-            Logger.Log($"IDBS.Latch({Utils.Int2Oct(data)}) {ext}", Logger.LogLevel.Opcodes);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"IDBS.Latch({Utils.Int2Oct(data)}) {ext}", Logger.LogLevel.Opcodes);
             idb_data = data;
         }
 
         internal void Latch(int data, string source = "")
         {
             string ext = "";
-            if (!string.IsNullOrEmpty(source))
+            if (!string.IsNullOrEmpty(source) && Logger.IsLogEnabled(Logger.LogLevel.Opcodes))
                 ext = $" <= {source}";
 
-            Logger.Log($"IDBS.Latch({Utils.Int2Oct(data)}) {ext}", Logger.LogLevel.Opcodes);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"IDBS.Latch({Utils.Int2Oct(data)}) {ext}", Logger.LogLevel.Opcodes);
             idb_data = (ushort)data;
         }
 
@@ -68,7 +68,7 @@ namespace ND100MicroCpu.Core
         public byte ReadLO()
         {
             byte b = (byte)(idb_data & 0xFF);
-            Logger.Log($"IDBS.ReadLO({Utils.Int2Oct(b)}) ", Logger.LogLevel.Opcodes);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"IDBS.ReadLO({Utils.Int2Oct(b)}) ", Logger.LogLevel.Opcodes);
 
             return b;
         }
@@ -83,7 +83,7 @@ namespace ND100MicroCpu.Core
         {
 
             byte b = (byte)(idb_data >> 8 & 0xFF);
-            Logger.Log($"IDBS.ReadHI({Utils.Int2Oct(b)})", Logger.LogLevel.Opcodes);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"IDBS.ReadHI({Utils.Int2Oct(b)})", Logger.LogLevel.Opcodes);
 
             return b;
         }
@@ -96,7 +96,7 @@ namespace ND100MicroCpu.Core
         /// </returns>
         public ushort ReadWord()
         {
-            Logger.Log($"IDBS.Read({Utils.Int2Oct(idb_data)})", Logger.LogLevel.Opcodes);
+            if (Logger.IsLogEnabled(Logger.LogLevel.Opcodes)) Logger.Log($"IDBS.Read({Utils.Int2Oct(idb_data)})", Logger.LogLevel.Opcodes);
             return idb_data;
         }
 
