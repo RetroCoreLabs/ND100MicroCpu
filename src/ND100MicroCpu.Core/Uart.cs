@@ -132,10 +132,8 @@ namespace ND100MicroCpu.Core
 
         /// <summary>
         /// Configured word length in bits (5-8). Default 7 for ND-110 terminal (7E1).
-        /// Controlled by IOControl bit 12 via COMM,SIOC (set by microcode TRM3 handler for IOX 303).
-        /// Note: IOControl bits are INVERTED relative to IOX 303 spec because TRM3 inverts its input.
-        ///   IOControl bit 12 = 0 → 7-bit word length (default terminal mode)
-        ///   IOControl bit 12 = 1 → 8-bit word length (binary loader mode via DVACT value 4005)
+        /// Controlled by IOControl bits 11 and 12 via COMM,SIOC (set by master clear, and by the microcode TRM3
+        /// handler for IOX 303). See ConfigureFromSIOC.
         /// </summary>
         internal int ConfiguredWordLength = 7;
 
@@ -148,7 +146,7 @@ namespace ND100MicroCpu.Core
         /// Whether parity checking is enabled. Default true for ND-110 terminal (7E1).
         /// Controlled by IOControl bit 14 via COMM,SIOC (inverted from IOX 303 spec).
         ///   IOControl bit 14 = 0 → parity enabled (default)
-        ///   IOControl bit 14 = 1 → parity disabled (binary loader mode)
+        ///   IOControl bit 14 = 1 → parity disabled
         /// </summary>
         internal bool ParityEnabled = true;
 
@@ -173,22 +171,19 @@ namespace ND100MicroCpu.Core
         /// Called by Cpu.cs when COMM,SIOC is executed.
         ///
         /// The IOControl bits 11-14 contain UART configuration as processed by the TRM3 microcode
-        /// handler (IOX 303 write). TRM3 inverts the input value before masking and storing,
+        /// handler (IOX 303 write). TRM3 inverts the input value before masking and storing (ALUF,INVA at CS 003723),
         /// so the encoding is inverted relative to the IOX 303 software spec.
         ///
-        /// The TRM31 mask (74002 octal = 0x7802) only preserves bit 12 for word length
-        /// (bit 11 is always masked to 0), giving a single-bit word length control:
-        ///   bit 12 = 0 → 7-bit mode (normal terminal)
-        ///   bit 12 = 1 → 8-bit mode (binary loader)
+        /// The TRM31 mask (74002 octal = 0x7802) keeps bits 11 to 14. Word length, ND-06.018.01 "SIOC Details":
+        ///   bits 12,11 = 00 → 5 bits, 01 → 6 bits, 10 → 7 bits, 11 → 8 bits
+        /// Inverted, that is the table for IOX 303 at the end of this file. Master clear writes 30120 and 30140 octal
+        /// (MACL and MACL2): 7 bits with even parity.
         /// </summary>
         internal void ConfigureFromSIOC(ushort ioControl)
         {
-            // Bit 12: word length (inverted from IOX 303 spec)
-            //   0 = 7-bit (from IOX 303 value with bit 12=1 after inversion)
-            //   1 = 8-bit (from IOX 303 value with bit 12=0 after inversion, e.g. DVACT's 4005)
-            bool wordLength8Bit = (ioControl & (1 << 12)) != 0;
-            ConfiguredWordLength = wordLength8Bit ? 8 : 7;
-            DataMask = wordLength8Bit ? (byte)0xFF : (byte)0x7F;
+            // Bits 11 and 12: word length
+            ConfiguredWordLength = 5 + ((ioControl >> 11) & 3);
+            DataMask = (byte)((1 << ConfiguredWordLength) - 1);
 
             // Bit 14: parity enable (inverted from IOX 303 spec)
             //   0 = parity enabled (default, from IOX 303 bit 14=1 after inversion)
@@ -226,7 +221,10 @@ namespace ND100MicroCpu.Core
         /// <param name="ch"></param>
         internal void AddConsoleChar(char ch)
         {
-            KeyboardQueue.Enqueue((byte)ch);
+            // The terminal is set up as the line is: with seven bits and parity it sends the even parity bit in bit 7.
+            byte onLine = (byte)ch;
+            if (ParityEnabled && ConfiguredWordLength == 7 && onLine < 0x80 && byte.PopCount(onLine) % 2 != 0) onLine |= 0x80;
+            KeyboardQueue.Enqueue(onLine);
             TryReadNext();
         }
 
@@ -406,6 +404,10 @@ namespace ND100MicroCpu.Core
         internal void TransmitDataStrobe(byte data)
         {
             TRANSMIT_BUFFER_EMPTY = false;
+
+            // "The word length and parity (if used) are the same as set in the read-control register" (see the end of
+            // this file): with seven data bits, bit 7 never gets on the line. The interface makes the parity bit.
+            data &= DataMask;
 
             Debug.Write((char)data);
             if (OnTextOutput != null)

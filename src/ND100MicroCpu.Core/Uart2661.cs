@@ -581,7 +581,8 @@ namespace ND100MicroCpu.Core
         /// <param name="data"></param>
         private void WriteTransmitHoldingRegister(byte data)
         {
-            data = ((byte)(data & 0xFF));
+            // Only the data bits set in mode register 1 (MR13, MR12: 5 to 8) are sent; the chip makes the parity bit.
+            data = (byte)(data & ((1 << regs.charLen) - 1));
 
             // A transmit completes (functionally instantaneous - see Tick()); the
             // INT10 "transmit buffer empty" event must fire even for NUL padding

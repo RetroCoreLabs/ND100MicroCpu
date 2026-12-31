@@ -87,7 +87,9 @@ namespace ND100MicroCpu.Machine
         {
             Console.ForegroundColor = ConsoleColor.Green;
             Console.BackgroundColor = ConsoleColor.Black;
-            Console.Write(out_char);
+            // The console terminal has seven data bits and takes bit 7 for the parity bit. Programs that set the line to
+            // eight bits (MACM does) put the parity bit there themselves.
+            Console.Write((char)(out_char & 0x7F));
             Console.ResetColor();
 
             //totalText += out_char;

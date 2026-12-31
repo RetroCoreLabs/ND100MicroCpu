@@ -1645,7 +1645,7 @@ namespace ND100MicroCpu.Core
                         // Configure UART word length and parity from IOControl bits 11-14.
                         // These bits are set by microcode TRM3 handler (IOX 303 write) via WSIOC/COMM,SIOC.
                         // TRM3 inverts the input, so the encoding is inverted relative to IOX 303 spec:
-                        //   bit 12: 0=7-bit, 1=8-bit word length
+                        //   bits 12,11: 00=5, 01=6, 10=7, 11=8 bits word length
                         //   bit 14: 0=parity enabled, 1=parity disabled
                         hw.uart.ConfigureFromSIOC(hw.cpu_regs.IOControl);
                     }

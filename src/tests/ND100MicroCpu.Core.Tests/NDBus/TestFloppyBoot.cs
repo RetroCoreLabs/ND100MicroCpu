@@ -53,6 +53,8 @@ namespace ND100MicroCpu.Core.Tests.NDBusTests
             _cpu.iobus.Attach(card);
         }
 
+        // As the terminal shows it: seven bits. Programs that set the line to eight bits put the parity bit in bit 7
+        // themselves. What the interface sends is in TestConsoleParity.
         private void Print(char c) => _console.Append((char)(c & 0x7F));
 
         private bool RunUntilConsoleHas(string text, long clocks, int from = 0)
@@ -182,7 +184,7 @@ namespace ND100MicroCpu.Core.Tests.NDBusTests
                 _drives.Insert(0, ReadImage(files[i]));
                 PressLoad("1560$");
                 bool prompt = RunUntilConsoleHas("TPE>", 30_000_000) || EndsWithMonitorPrompt();
-                TestContext.Out.WriteLine("=== " + type + " " + Path.GetFileName(files[i]) + (prompt ? " OK" : " NO PROMPT") + "\n" + _console + "\n");
+                TestContext.Out.WriteLine("=== " + type + " " + Path.GetFileName(files[i]) + (prompt ? " OK" : " NO PROMPT") + ", console control " + Utils.Int2Oct(_cpu.hw.cpu_regs.IOControl) + "\n" + _console + "\n");
                 if (!prompt) failed.Append(Path.GetFileName(files[i])).Append(' ');
             }
 

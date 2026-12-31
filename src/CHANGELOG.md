@@ -8,6 +8,8 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 
 ### Fixed
 
+- Programs that send characters with a parity bit, such as MACM, showed wrong letters. The console interface now
+  uses the word length the program sets, 5 to 8 bits, and the screens show seven bits, as the terminals did.
 - ND-110 and ND-120: `IOX` to an output register changed the A register to the last word read from memory. ND's
   test program FLOPPY-FU found it.
 - All CPUs: log texts are only built when the log is on. A running program takes about a seventh of the time it did.

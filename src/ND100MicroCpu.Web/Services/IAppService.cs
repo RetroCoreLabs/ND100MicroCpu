@@ -532,6 +532,10 @@ namespace ND100MicroCpu.Web.Services
 
         private void Uart_OnTextOutput(char out_char)
         {
+            // The console terminal has seven data bits and takes bit 7 for the parity bit. Programs that set the line to
+            // eight bits (MACM does) put the parity bit there themselves.
+            out_char = (char)(out_char & 0x7F);
+
             // The prompt says that the self-test is done and OPCOM listens. It means the same on every CPU; the
             // FETCH flag does not: on the ND-100 it is up for one micro instruction at a time.
             if (out_char == '#') _reachedOpcomSincePower = true;
