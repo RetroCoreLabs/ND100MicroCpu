@@ -2842,9 +2842,10 @@ namespace ND100MicroCpu.Core
                         case ShiftMode.ZIN:
                             // Not a constant zero: gates 20 and 31 of CGA_CPU_ALU_CONTR.v let the carry
                             // of the adder in here, for a double right shift only. A logic function gives
-                            // no carry, so a plain shift still gets its zero. The multiply loops need it:
-                            // a partial sum that overflows 16 bits keeps its top bit (ND-110 003332,
-                            // ND-100 000705).
+                            // no carry, so a plain shift still gets its zero. The 48 bit multiply of the
+                            // ND-100 needs it (000705): a partial sum that overflows 16 bits keeps its top
+                            // bit. The multiply loops of the ND-110 and ND-120 (003332, 004356) have the same
+                            // micro word, but their numbers are too short to give a carry.
                             hw.alu.RLI = hw.alu.CARRY_OUT ? 1 : 0;
                             break;
                         case ShiftMode.LIN:
