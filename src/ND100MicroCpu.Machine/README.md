@@ -17,7 +17,7 @@ dotnet run --project src\ND100MicroCpu.Machine -- --floppy TPE.IMG    # start a 
 The executable is `ND100MicroCpu.exe` (self-contained copies are on the Releases page). The
 program starts as an ND-110; `--nd100`, `--nd100cx` and `--nd120` pick another CPU.
 
-`--floppy <file>` puts a floppy image in drive 0 and starts it, instead of INSTRUCTION-B. The images of
+`--floppy <file>` puts a floppy image in unit 0 and starts it, instead of INSTRUCTION-B. The images of
 the [Norsk Data software archive](https://retrocorelabs.github.io/norskdata-software-archive/) work after
 unpacking the `.gz`. The machine has the floppy card with DMA; `--pio` puts in the older card, which reads
 single density only and starts the first versions of FLO-MON. Changes are not written back to the file.

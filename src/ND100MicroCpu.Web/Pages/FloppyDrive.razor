@@ -5,19 +5,20 @@
 @inject IJSRuntime JSRuntime
 @implements IAsyncDisposable
 
-<PageTitle>Floppy drives</PageTitle>
+<PageTitle>Floppy</PageTitle>
 
 <div class="nd-floppy">
 
-    <section class="nd-drives" aria-label="Floppy drives">
-        <Repeat Items="DriveNumbers" TItem="int" Context="unit">@DriveFront(unit, Station.LabelOf(unit))</Repeat>
-    </section>
-
-    <div class="nd-cards" role="group" aria-label="Floppy card">
-        <span>Floppy card in the machine:</span>
+    <div class="nd-cards" role="group" aria-label="Floppy controller 1">
+        <h2>Floppy controller 1</h2>
+        <span class="nd-hint">device 1560</span>
         <button class="nd-chip @(Station.UsesOldCard ? "" : "on")" title="Reads every floppy. Starts TPE and FLO-MON from 2010F on" @onclick="() => ChangeCard(false)">DMA card</button>
         <button class="nd-chip @(Station.UsesOldCard ? "on" : "")" title="The older card. Reads single density floppies only, and starts the first versions of FLO-MON" @onclick="() => ChangeCard(true)">PIO card</button>
     </div>
+
+    <section class="nd-drives" aria-label="Units of floppy controller 1">
+        <Repeat Items="Units" TItem="int" Context="unit">@DriveFront(unit, Station.LabelOf(unit))</Repeat>
+    </section>
 
     @if (NeedsOldCard)
     {
@@ -106,13 +107,13 @@
                         {
                             <button class="nd-button start" disabled="@_working" @onclick="() => InsertFromArchiveAsync(_selected, 0, true)">Insert and start</button>
                         }
-                        <Repeat Items="DriveNumbers" TItem="int" Context="unit">@InsertButton(_selected, unit)</Repeat>
+                        <Repeat Items="Units" TItem="int" Context="unit">@InsertButton(_selected, unit)</Repeat>
                     </div>
                     <FileTable Files="_selectedFiles" />
                 }
                 else
                 {
-                    <div class="nd-panel-head"><h2>@(Station.LabelOf(_drive)?.Name ?? $"Drive {_drive}")</h2></div>
+                    <div class="nd-panel-head"><h2>@(Station.LabelOf(_drive)?.Name ?? $"Unit {_drive}")</h2></div>
                     @if (Station.LabelOf(_drive) is null)
                     {
                         <p class="nd-about">Pick a floppy in the archive to see its files, or start the instruction test that comes with this site.</p>
@@ -158,7 +159,8 @@
     private sealed record Kind(string Id, string Name);
 
     private static readonly Kind[] Kinds = [new("tests", "Test programs"), new("starts", "Can start"), new("all", "All")];
-    private static readonly int[] DriveNumbers = [0, 1, 2, 3];
+    // The controller can address more, but a machine has two units on it.
+    private static readonly int[] Units = [0, 1];
     private static readonly string[] MonitorCommands = ["HELP", "LIST-FILE", "RUN"];
 
     private FloppyStation Station => appService.Floppy;
@@ -180,7 +182,7 @@
     private FileTable.Entry[]? _selectedFiles;
     private string? _archiveError;
 
-    // The drives
+    // The units of the controller
     private int _drive;
     private FileTable.Entry[]? _driveFiles;
     private string? _message;
@@ -267,7 +269,7 @@
     private RenderFragment DriveFront(int unit, FloppyStation.Label? label) =>
         @<div class="nd-drive @(label is null ? "empty" : "loaded") @(unit == _drive ? "selected" : "")" @onclick="() => SelectDriveAsync(unit)">
             <div class="nd-drive-head">
-                <span class="nd-drive-number">Drive @unit</span>
+                <span class="nd-drive-number">Unit @unit</span>
                 <span class="nd-lamp @(Station.IsBusy(unit) ? "busy" : "")" title="Lights while the machine reads or writes"></span>
             </div>
             <div class="nd-slot">
@@ -302,7 +304,7 @@
                 }
                 else
                 {
-                    <span class="nd-hint">@(unit == 0 ? "The machine starts from this drive" : "Empty")</span>
+                    <span class="nd-hint">@(unit == 0 ? "The machine starts from this unit" : "Empty")</span>
                 }
             </div>
         </div>;
@@ -324,7 +326,7 @@
         </tr>;
 
     private RenderFragment InsertButton(Disk disk, int unit) =>
-        @<button class="nd-button" disabled="@_working" @onclick="() => InsertFromArchiveAsync(disk, unit, false)">Insert in drive @unit</button>;
+        @<button class="nd-button" disabled="@_working" @onclick="() => InsertFromArchiveAsync(disk, unit, false)">Insert in unit @unit</button>;
 
     #endregion Templates
 
@@ -439,7 +441,7 @@
     private async Task InsertAsync(int unit, byte[] image, FloppyStation.Label label)
     {
         Station.Insert(unit, image, label);
-        Say($"{label.Name} is in drive {unit}.");
+        Say($"{label.Name} is in unit {unit}.");
         _drive = unit;
         await ListDriveAsync(unit);
     }
@@ -472,7 +474,7 @@
         string name = Station.LabelOf(unit)?.Name ?? "";
         Station.Eject(unit);
         if (unit == _drive) _driveFiles = null;
-        Say($"{name} is out of drive {unit}.");
+        Say($"{name} is out of unit {unit}.");
     }
 
     private async Task StartAsync()

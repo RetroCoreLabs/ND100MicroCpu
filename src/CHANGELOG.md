@@ -26,7 +26,7 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 
 - Floppies. The card with DMA reads and writes floppy images and starts them with `1560$` or `21560&`. The
   older card without DMA has its start program in a PROM and starts the first versions of FLO-MON.
-- The floppy page of the web emulator: search the Norsk Data software archive, put a floppy in one of the drives,
+- The floppy page of the web emulator: search the Norsk Data software archive, put a floppy in unit 0 or 1 of the controller,
   start it, run a single program from it, or use an image of your own.
 - `--floppy <file>` and `--pio` in the console machine.
 - The ND-100 (card 3033S) and the ND-100/CX (card 3033E), running the micro code of their own PROM

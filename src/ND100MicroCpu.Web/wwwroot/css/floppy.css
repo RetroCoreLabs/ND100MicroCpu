@@ -1,9 +1,9 @@
-/* The floppy page: drives in the beige and dark brown of the ND cabinets, tables and console beside them. */
+/* The floppy page: the units of the controller in the beige and dark brown of the ND cabinets, tables and console beside them. */
 .nd-floppy { --nd-ink: #2b2622; --nd-line: #d9d2c6; --nd-face: #efe9dd; --nd-dark: #37302a; --nd-accent: #b5461e; --nd-go: #2f6f4f; color: var(--nd-ink); }
 .nd-floppy h2 { font-size: 1.05rem; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
 .nd-hint { color: #7b7166; font-size: .8rem; }
 
-.nd-drives { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.nd-drives { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
 .nd-drive { background: linear-gradient(var(--nd-face), #e2dacb); border: 1px solid #c4baa8; border-radius: 8px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; }
 .nd-drive.selected { border-color: var(--nd-accent); box-shadow: 0 0 0 1px var(--nd-accent); }
 .nd-drive-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: .85rem; }
