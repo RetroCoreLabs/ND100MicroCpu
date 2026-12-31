@@ -6,5 +6,9 @@
 - name: API Reference
   href: api/
   topicHref: api/index.md
+- name: Debugger
+  href: https://retrocorelabs.github.io/ND100MicroCpu/emulator/Debugger
+- name: Web emulator
+  href: https://retrocorelabs.github.io/ND100MicroCpu/emulator/
 - name: GitHub
   href: https://github.com/RetroCoreLabs/ND100MicroCpu

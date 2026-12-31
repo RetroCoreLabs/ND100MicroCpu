@@ -7,6 +7,8 @@ that boots a program and talks to it.
 
 ## Run it
 
+The current version is at <https://retrocorelabs.github.io/ND100MicroCpu/emulator/>. To run it from the source:
+
 ```powershell
 # from the repository root
 dotnet run --project src\ND100MicroCpu.Web
@@ -27,7 +29,7 @@ The browser must support WebAssembly exception handling; an older one stops at t
 
 | Page | What it shows |
 |---|---|
-| Micro Debugger | The control store listing with the current micro address, single step, breakpoints on micro addresses, and the decoded fields of the current micro word |
+| Micro Debugger | A box to pick the CPU, which loads its micro code. The control store listing with the current micro address, single step, breakpoints on micro addresses, and the decoded fields of the current micro word |
 | View MicroCode | The listing on its own |
 | Registerfile, ALU, Interrupts | The register file per program level, the ALU internals and the two Am2914 chips, live |
 | RAM | The physical memory |

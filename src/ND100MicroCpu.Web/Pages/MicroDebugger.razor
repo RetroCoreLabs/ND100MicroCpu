@@ -111,8 +111,13 @@ else
                 <MudCard Elevation="25" Class="rounded-lg pb-4">
                     <MudCardHeader>
                         <CardHeaderContent>
-                            <MudText Typo="Typo.h5" Align="Align.Center">ND-110 Microcode</MudText>
+                            <MudText Typo="Typo.h5" Align="Align.Center">@appService.SelectedCpuName Microcode</MudText>
                         </CardHeaderContent>
+                        <CardHeaderActions>
+                            <div style="width:220px;">
+                                <ND100MicroCpu.Web.Components.CpuSelector />
+                            </div>
+                        </CardHeaderActions>
                     </MudCardHeader>
                     <MudCardContent>
                         <ND100MicroCpu.Web.Components.MicroCodeEditor sourceCode="@appService.microCodeSource" @ref="_mcEdit"></ND100MicroCpu.Web.Components.MicroCodeEditor>
@@ -268,12 +273,20 @@ else
         // Wait for initialization to complete (App.razor started it, but may not be done yet)
         await appService.InitializeAsync();
         // Refresh when the CPU is switched so the debugger shows the new machine's microcode.
-        appService.OnCpuChanged += Refresh;
+        appService.OnCpuChanged += ShowNewCpu;
         // Blazor redraws when this method ends, which shows the debugger UI once initialization is complete.
     }
 
-    void Refresh() => InvokeAsync(StateHasChanged);
-    public void Dispose() => appService.OnCpuChanged -= Refresh;
+    // Draw first, so the editor gets the new listing before a line in it is marked; then decode the
+    // word the new CPU stands at, and draw once more to show it.
+    void ShowNewCpu() => InvokeAsync(() =>
+    {
+        ResetUI();
+        StateHasChanged();
+        LoadAndDecode(appService.memAddress);
+        StateHasChanged();
+    });
+    public void Dispose() => appService.OnCpuChanged -= ShowNewCpu;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

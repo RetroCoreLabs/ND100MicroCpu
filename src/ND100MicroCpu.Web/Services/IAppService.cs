@@ -47,6 +47,18 @@ namespace ND100MicroCpu.Web.Services
         /// <summary>Which CPU the emulator is currently running (ND-100, ND-100/CX, ND-110 or ND-120).</summary>
         public ND100MicroCpu.Core.Enums.CPUType SelectedCpuType => _selectedCpuType;
 
+        /// <summary>The name of the running CPU as people write it, for headings.</summary>
+        public string SelectedCpuName => _selectedCpuType switch
+        {
+            ND100MicroCpu.Core.Enums.CPUType.ND120 => "ND-120",
+            ND100MicroCpu.Core.Enums.CPUType.ND100 => "ND-100",
+            ND100MicroCpu.Core.Enums.CPUType.ND100CX => "ND-100/CX",
+            _ => "ND-110"
+        };
+
+        /// <summary>True while a CPU switch fetches the micro code; a second switch must wait for it.</summary>
+        public bool IsLoadingCpu { get; private set; }
+
         /// <summary>Raised after a CPU switch has (re)loaded the microcode + listing, so pages that
         /// show CPU-dependent state (the microcode editor/debugger) can refresh to the new machine.</summary>
         public event Action? OnCpuChanged;
@@ -205,6 +217,30 @@ namespace ND100MicroCpu.Web.Services
         {
             if (string.IsNullOrEmpty(_baseAddress)) return;
 
+            IsLoadingCpu = true;
+            try
+            {
+                await LoadCpuFilesAsync(type);
+            }
+            finally
+            {
+                IsLoadingCpu = false;
+            }
+
+            // Notify CPU-dependent views (microcode editor/debugger) that the machine changed so
+            // they re-render against the newly loaded listing + control store.
+            OnCpuChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// The work of <see cref="LoadCpuAsync"/>: builds the CPU and fetches its listing, control store and mapping PROM.
+        /// </summary>
+        /// <param name="type">
+        /// The CPU to load.
+        /// </param>
+        private async Task LoadCpuFilesAsync(ND100MicroCpu.Core.Enums.CPUType type)
+        {
+
             // A switch while running would tick a half-built CPU - stop the machine first.
             SetPower(false);
 
@@ -212,7 +248,15 @@ namespace ND100MicroCpu.Web.Services
             // type, so skip the rebuild then (avoids a redundant CPU + double UART wiring).
             bool alreadyBuilt = _selectedCpuType == type && !_isInitalized;   // the constructor always builds _cpu
             if (!alreadyBuilt)
+            {
+                // The micro address and the breakpoints belong to the micro code of the CPU that goes away.
+                if (type != _selectedCpuType)
+                {
+                    memAddress = 0;
+                    BreakPoints.ClearBreakpoints();
+                }
                 BuildCpu(type);
+            }
 
             (string codeAsset, string listingAsset) = AssetsFor(type);
             HttpClient http = new HttpClient { BaseAddress = new Uri(_baseAddress) };
@@ -237,10 +281,6 @@ namespace ND100MicroCpu.Web.Services
                 promResp.EnsureSuccessStatusCode();
                 _cpu.LoadMappingProm(await promResp.Content.ReadAsByteArrayAsync());
             }
-
-            // Notify CPU-dependent views (microcode editor/debugger) that the machine changed so
-            // they re-render against the newly loaded listing + control store.
-            OnCpuChanged?.Invoke();
         }
 
         /// <summary>Parse microCodeSource into the address-&gt;line map used by the debugger. Same column

@@ -7,6 +7,9 @@ microprogramming manuals. The macro instruction set is whatever the micro code m
 what makes this emulator the reference other ND-100 emulators are checked against. The source,
 the issues and the releases are on [GitHub](https://github.com/RetroCoreLabs/ND100MicroCpu).
 
+- **[Run it in the browser](https://retrocorelabs.github.io/ND100MicroCpu/emulator/)** - the web emulator with all four CPUs.
+- **[Micro code debugger](https://retrocorelabs.github.io/ND100MicroCpu/emulator/Debugger)** - pick a CPU, and step through its own micro code with the
+  listing beside it.
 - **[Guides](../docs/ND110-Boot-Process.md)** - the boot process, the OPCOM console, single step,
   the micro word, the back-wiring PROM, the INSTRUCTION-B test campaign and the reference traces.
 - **[The ND-100 in this emulator](../docs/ND100-Hardware.md)** - what is different on the ND-100 and the

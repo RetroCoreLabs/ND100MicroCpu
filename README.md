@@ -14,6 +14,9 @@
 The name is that of the family: the ND-110 and the ND-120 are the later CPUs of the ND-100 line. The
 original ND-100 is here with two of its CPU cards, the 3033S and the 3033E of the ND-100/CX.
 
+**[Run it in the browser](https://retrocorelabs.github.io/ND100MicroCpu/emulator/)** - the web emulator, nothing to install. Its
+[micro code debugger](https://retrocorelabs.github.io/ND100MicroCpu/emulator/Debugger) steps through the micro code of the CPU you pick.
+
 **[API documentation](https://retrocorelabs.github.io/ND100MicroCpu/)** - generated from the XML docs by `.github/workflows/docs.yml`.
 
 [Applications](#the-applications) · [Quick start](#quick-start) · [Building](#building-from-source) · [About the ND-100 family](#about-the-nd-100-family)
@@ -138,9 +141,6 @@ rules the build enforces and what the test suite does.
   ND-100 assembler in the older RetroCore tree may be looked at for this later; nothing is planned.
 - **Titles in the web emulator** say ND-110 whichever CPU is picked. The CPU box in the menu shows the
   real choice.
-- **The web emulator has no public site.** The old repository deployed it as an Azure Static Web
-  App; that was not carried over, and no workflow here publishes it (`docs.yml` publishes only the
-  API site). Run it locally with `dotnet run --project ND100MicroCpu.Web`.
 
 ## About the ND-100 family
 
@@ -160,7 +160,8 @@ emulate the machines.
 | `ND100MicroCpu-linux-x64.tar.gz` | Linux 64-bit | same workflow, Linux runner |
 | `ND100MicroCpu-osx-x64.tar.gz`, `ND100MicroCpu-osx-arm64.tar.gz` | macOS Intel and Apple silicon | same workflow, macOS runners |
 
-The web emulator is not in a release, and it is not published as a site either (see Current limitations).
+The web emulator is not in a release. `.github/workflows/docs.yml` publishes it at
+<https://retrocorelabs.github.io/ND100MicroCpu/emulator/> on every push to `main` that changes something under `src/`.
 
 ### Cutting a release
 

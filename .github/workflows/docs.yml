@@ -1,7 +1,9 @@
 name: Docs
 
-# Builds the DocFX site (API reference and guides) and publishes it to GitHub Pages on every
-# push to main. DocFX is pinned in src/.config/dotnet-tools.json.
+# Builds the DocFX site (API reference and guides) and the web emulator, and publishes both to
+# GitHub Pages on every push to main: the documentation at the top of the site, the emulator in
+# the folder emulator/. A repository has one Pages site, so one workflow has to publish both.
+# DocFX is pinned in src/.config/dotnet-tools.json.
 # Repository Settings -> Pages -> Source must be "GitHub Actions".
 on:
   push:
@@ -45,19 +47,79 @@ jobs:
         working-directory: src
         run: dotnet docfx docfx/docfx.json --warningsAsErrors
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5
+      - name: Keep the site for the deploy job
+        uses: actions/upload-artifact@v7
         with:
+          name: docs-site
           path: src/docfx/_site
+          retention-days: 1
+
+  emulator:
+    name: Build web emulator
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: src/global.json
+
+      # The publish compiles ahead of time to WebAssembly; interpreted, the micro code loop is far too slow.
+      - name: Install the WebAssembly build tools
+        working-directory: src
+        run: dotnet workload install wasm-tools
+
+      - name: Publish
+        working-directory: src
+        run: dotnet publish ND100MicroCpu.Web -c Release -nodeReuse:false -o "$RUNNER_TEMP/web"
+
+      # The program is served from a subfolder, so its base address has to say so. GitHub Pages has no
+      # rewrite rule: a page address that is opened directly or reloaded needs a file of its own, and
+      # Pages serves Terminal.html for the address Terminal.
+      - name: Fit it to the subfolder
+        run: |
+          cd "$RUNNER_TEMP/web/wwwroot"
+          sed -i 's#<base href="/" />#<base href="/ND100MicroCpu/emulator/" />#' index.html
+          grep -q '<base href="/ND100MicroCpu/emulator/" />' index.html
+          routes=$(grep -rh '@page "/' "$GITHUB_WORKSPACE/src/ND100MicroCpu.Web" --include=*.razor | sed -n 's|.*@page "/\([^"][^"]*\)".*|\1|p' | sort -u)
+          test -n "$routes"
+          for route in $routes; do cp index.html "$route.html"; done
+          ls -l
+
+      - name: Keep the emulator for the deploy job
+        uses: actions/upload-artifact@v7
+        with:
+          name: emulator
+          path: ${{ runner.temp }}/web/wwwroot
+          retention-days: 1
 
   deploy:
     name: Deploy to GitHub Pages
-    needs: build
+    needs: [build, emulator]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Fetch the documentation
+        uses: actions/download-artifact@v8
+        with:
+          name: docs-site
+          path: site
+
+      - name: Fetch the emulator
+        uses: actions/download-artifact@v8
+        with:
+          name: emulator
+          path: site/emulator
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5

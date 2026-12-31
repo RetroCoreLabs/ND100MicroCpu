@@ -1,0 +1,111 @@
+@inject IJSRuntime JS
+@inject ND100MicroCpu.Web.Services.IAppService appService
+@implements IDisposable
+
+@* The CPU box. Picks which machine the whole emulator runs (ND-100, ND-100/CX, ND-110 RASK or
+   ND-120 DELILAH-L), which in turn decides the microcode ROM + listing loaded (debugger source view).
+   The choice is remembered in browser localStorage and re-applied on the next visit. *@
+<MudSelect T="string" Label="CPU" Value="@_cpu" ValueChanged="OnCpuChanged"
+           Dense="true" Disabled="@_busy" Variant="Variant.Outlined">
+    <MudSelectItem Value="@("ND100")">ND-100 (3033S)</MudSelectItem>
+    <MudSelectItem Value="@("ND100CX")">ND-100/CX (3033E)</MudSelectItem>
+    <MudSelectItem Value="@("ND110")">ND-110 (RASK)</MudSelectItem>
+    <MudSelectItem Value="@("ND120")">ND-120 (DELILAH-L)</MudSelectItem>
+</MudSelect>
+@if (_busy)
+{
+    <MudText Typo="Typo.caption" Class="mt-1">Switching microcode…</MudText>
+}
+else
+{
+    <MudText Typo="Typo.caption" Class="mt-1">ROM + listing follow this choice.</MudText>
+}
+
+@code {
+    // localStorage key for the remembered CPU choice.
+    const string StorageKey = "nd-cpu-type";
+
+    /// <summary>
+    /// True in the one box that loads the remembered choice when the program starts, the one in the menu.
+    /// </summary>
+    [Parameter]
+    public bool RestoreSavedChoice { get; set; }
+
+    string _cpu = "ND110";
+    bool _busy = false;
+
+    protected override void OnInitialized()
+    {
+        _cpu = appService.SelectedCpuType.ToString();
+        appService.OnCpuChanged += FollowTheOtherBox;
+    }
+
+    public void Dispose() => appService.OnCpuChanged -= FollowTheOtherBox;
+
+    // The menu and the debugger both have this box; a choice in one has to show in the other.
+    void FollowTheOtherBox()
+    {
+        _cpu = appService.SelectedCpuType.ToString();
+        InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !RestoreSavedChoice) return;
+
+        // Make sure the default CPU is loaded first (idempotent), then honour any saved choice.
+        await appService.InitializeAsync();
+
+        string? saved = null;
+        try
+        {
+            saved = await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey);
+        }
+        catch (JSException e)
+        {
+            // A browser can refuse local storage; the CPU then stays at the one already loaded.
+            Console.Error.WriteLine("The saved CPU choice could not be read: " + e.Message);
+        }
+
+        if (saved != null && TryParseCpu(saved, out var target))
+        {
+            _cpu = saved;
+            if (target != appService.SelectedCpuType)
+            {
+                _busy = true; StateHasChanged();
+                await appService.LoadCpuAsync(target);
+                _busy = false;
+            }
+        }
+        else
+        {
+            _cpu = appService.SelectedCpuType.ToString();
+        }
+        StateHasChanged();
+    }
+
+    // The saved values are the names of the CPUType members.
+    static bool TryParseCpu(string name, out ND100MicroCpu.Core.Enums.CPUType type)
+        => Enum.TryParse(name, out type) && Enum.IsDefined(type) && type.ToString() == name;
+
+    async Task OnCpuChanged(string value)
+    {
+        if (!TryParseCpu(value, out var target)) return;
+        if (appService.IsLoadingCpu) return; // the other box is in the middle of a switch
+        _cpu = value;
+        // Blazor redraws an event handler at its first await and again at its end.
+        _busy = true;
+
+        await appService.LoadCpuAsync(target);
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, value);
+        }
+        catch (JSException e)
+        {
+            Console.Error.WriteLine("The CPU choice could not be saved: " + e.Message);
+        }
+
+        _busy = false;
+    }
+}

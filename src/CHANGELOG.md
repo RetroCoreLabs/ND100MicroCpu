@@ -22,6 +22,9 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 - `CPU.NextInstructionAddress`, `CPU.FetchInstructionAt` and `CPU.StartIfStopped`, for a debugger that steps the
   CPU. On the ND-100 the P register is one ahead between two instructions.
 - Tests for the debugger server on all four CPU types.
+- The micro debugger in the web emulator has its own CPU box. A switch goes back to micro address 0, shows and
+  decodes the micro code of the new CPU, and clears the breakpoints of the old one.
+- The web emulator is published at https://retrocorelabs.github.io/ND100MicroCpu/emulator/.
 - `ndmicrodebug --nd120`: the gRPC debugger server can run the ND-120 with the DELILAH-L micro
   code instead of the ND-110 with RASK, so another emulator can be compared against both.
 - `ndmicrodebug --cover <file>`: micro code coverage of the stepped instructions, one control
