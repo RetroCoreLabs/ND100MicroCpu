@@ -1,7 +1,7 @@
 # INSTRUCTION-VERIFY reference trace - `ARGUMENT` (ND120)
 
 - Program: INSTRUCTION-B (204384B, 83.11.01), started with `0!`, command `ARGUMENT`
-- Emulator: ND110CPU as ND120, DELILAH-L (ND-120-DELILAH-L) microcode (`ND-120-DELILAH-L.LISTING.TXT`)
+- Emulator: ND100MicroCpu.Core as ND120, DELILAH-L (ND-120-DELILAH-L) microcode (`ND-120-DELILAH-L.LISTING.TXT`)
 - All values OCTAL. Macro registers are the CURRENT level's bank; `PIL` marks the level.
 - Watched set: A D T X B L P STS R1 R2 R3 R4 R5 R6 R7 Q F GPR LC (R1-R7 = current-level scratch, Q/F = Am2901 Q register / ALU output latch, GPR = general purpose shift register, LC = loop counter)
 - One `###` section per macro instruction: `addr : opcode` + full register state at fetch.
@@ -3906,7 +3906,7 @@
 ## Run summary
 
 - Preamble macro instructions skipped before the first test-level (PIL 1-9) instruction: 2968
-- Macro instructions from that point: 43959 (detailed: 400)
+- Macro instructions from that point: 43730 (detailed: 400)
 - Detail window armed: True
 - Stop reason: END OF TEST reached
 - Console output during capture:
@@ -3917,5 +3917,5 @@ ARGUMENT
 
 
 == RUNNING TESTS ON LEVEL 1 ==
-== ARGUMENT INSTRUCTIONS                  == END OF TEST ==
+== ARGUMENT INSTRUCTIONS                  == END OF TEST 
 ```

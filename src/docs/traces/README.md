@@ -2,7 +2,7 @@
 
 Reference execution traces from the **ND-110 emulator** (this repository, RASK
 microcode) for cross-validating **other emulators** — primarily the ND-120
-(DELILAH microcode) project. Generated 2026-07-12 from Norsk Data's own CPU
+(DELILAH microcode) project. Made with Norsk Data's own CPU
 verification program INSTRUCTION-B (204384B, issued 83.11.01), whose 13 testable
 area commands all pass on this emulator (see
 [`../INSTRUCTION-VERIFY-Test-Campaign.md`](../INSTRUCTION-VERIFY-Test-Campaign.md)).
@@ -31,6 +31,19 @@ TRACE-INSTRUCTION-VERIFY-RUN.md                 the all-in-one command under ful
                                                 first PIL 1-9 instruction, so its window
                                                 shows test instructions interleaved with
                                                 framework/clock code
+```
+
+The other files are for the ND-120 (DELILAH-L microcode):
+
+```
+TRACE-INSTRUCTION-VERIFY-ARGUMENT-ND120.md      the ARGUMENT area
+TRACE-INSTRUCTION-VERIFY-BYTE-STRING-ND120.md   the BYTE-STRING area
+TRACE-OPCOM-0BANG-CSPATH.md                     the micro code path of `0!` at the console
+PIC-TRACE-RUN-ND120.md                          the first 8000 commands to the interrupt chips in RUN
+IIC-PATH-RUN-ND120.md                           the internal interrupts in RUN, from the IOX errors to the code in A
+DIRECT-TRA-IIC-ND120.md                         `TRA IIC` with one interrupt source at a time
+RUN-console.log, RUN-console-ND120.log          the console of a whole RUN on each CPU
+vectors/                                        register and memory vectors for the ND-110 instruction group
 ```
 
 (SEGMENT is intentionally absent: on ND-110-generation microcode the program's

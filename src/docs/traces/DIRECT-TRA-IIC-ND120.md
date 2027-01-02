@@ -8,8 +8,8 @@ request = bit 14 (hivec 6). Expected IIC codes: IOX=7, MOR=11 oct(9 dec).
 ```
   IIE set via TRR IIE: A=177777
   setup : raised pending=2000  detect=175777 Am2914mask=177777
-  after : detect=177777 Am2914mask=177777  (detect change = what TRA IIC cleared)
-  => TRA IIC returned A = 0 oct = 0 dec  (other)
+  after : detect=137777 Am2914mask=177777  (detect change = what TRA IIC cleared)
+  => TRA IIC returned A = 7 oct = 7 dec  (IOX)
 ```
 
 ## B: IOX + level-14 req (bit10 + bit14/hivec6)
@@ -17,7 +17,7 @@ request = bit 14 (hivec 6). Expected IIC codes: IOX=7, MOR=11 oct(9 dec).
   IIE set via TRR IIE: A=177777
   setup : raised pending=42000  detect=135777 Am2914mask=177777
   after : detect=137777 Am2914mask=177777  (detect change = what TRA IIC cleared)
-  => TRA IIC returned A = 0 oct = 0 dec  (other)
+  => TRA IIC returned A = 7 oct = 7 dec  (IOX)
 ```
 
 ## C: level-14 req only (bit14/hivec6)
@@ -32,7 +32,7 @@ request = bit 14 (hivec 6). Expected IIC codes: IOX=7, MOR=11 oct(9 dec).
 ```
   IIE set via TRR IIE: A=177777
   setup : raised pending=10000  detect=167777 Am2914mask=177777
-  after : detect=177777 Am2914mask=177777  (detect change = what TRA IIC cleared)
-  => TRA IIC returned A = 0 oct = 0 dec  (other)
+  after : detect=137777 Am2914mask=177777  (detect change = what TRA IIC cleared)
+  => TRA IIC returned A = 11 oct = 9 dec  (MOR)
 ```
 

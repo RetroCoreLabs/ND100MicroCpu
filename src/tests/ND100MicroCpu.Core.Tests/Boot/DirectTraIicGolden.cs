@@ -94,14 +94,14 @@ namespace ND100MicroCpu.Core.Tests.Boot
         // Execute one TRA IIC at address p, tracing the microcode CSAR path (esp. the AIIC scan)
         // and returning A plus the step trace. detectBits = the global 16-bit pending pattern to
         // raise (active-high here; converted to the chip's active-low set internally).
-        const int TRR_IIE = 0xD105;          // 150405 octal - TRR IIE (writes A -> IIE)
+        const int TRR_IIE = 0xD045;          // 150105 octal - TRR IIE (writes A -> IIE)
 
         static (int a, string trace) RunTraIic(CPU cpu, int pendingBits, int iieValue)
         {
             ushort p1 = (ushort)Utils.Oct2Int("1000");
             ushort p2 = (ushort)Utils.Oct2Int("1001");
 
-            // Faithfully program IIE first via a real TRR IIE (150405): A = enable mask -> IIE.
+            // Faithfully program IIE first via a real TRR IIE (150105): A = enable mask -> IIE.
             cpu.memory.WritePhysicalMemory(p1, (ushort)TRR_IIE);
             cpu.WriteALURegister(RegisterEnum.A, (ushort)iieValue);
             cpu.UnitTest_FetchAndExecute(p1);

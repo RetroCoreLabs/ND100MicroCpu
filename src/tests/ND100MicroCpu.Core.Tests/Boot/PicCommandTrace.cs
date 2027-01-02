@@ -185,7 +185,10 @@ namespace ND100MicroCpu.Core.Tests.Boot
                 // console markers land in order relative to the PIC ops, not in a
                 // single coarse burst.
                 capturing = true;
-                Type(cpu, "RUN\r");
+                // The carriage return goes in without Type's wait: that wait is long enough for the
+                // 8000 commands to pass before the loop below looks at the console once.
+                Type(cpu, "RUN");
+                cpu.hw.AddConsoleChar('\r');
 
                 string[] marks = { "CLOCK STARTED", "DUMMY OUTPUT", "IOX-ERROR",
                     "LEVEL 13", "ARGUMENT INSTRUCTIONS", "END OF TEST" };
