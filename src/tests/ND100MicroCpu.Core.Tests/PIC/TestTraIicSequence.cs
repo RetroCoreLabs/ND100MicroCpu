@@ -107,8 +107,8 @@ namespace ND100MicroCpu.Core.Tests.PIC
 
             pic.Exec(Am2914Instruction.ENIN);
 
-            // Status fence = 0 : accept any priority, both chips' Group Enable asserted (bits 3,4 = 0)
-            pic.ExecuteLoadStatus(0x0000);
+            // The lowest fence: 10 octal, status 0 with Group Enable of the low chip (PIC,LOSTS B,10 in the micro code)
+            pic.ExecuteLoadStatus(0x0008);
 
             pic.SetInterruptPIN(pin);
 
@@ -121,46 +121,30 @@ namespace ND100MicroCpu.Core.Tests.PIC
         }
 
         /// <summary>
-        /// Regression test for the INSTRUCTION-VERIFY "0!" TRA IIC hang (root-caused
-        /// 2026-07-11): with a lone RTC request pending (pin 3 = BINT13, LOW chip) and the
-        /// status fence left at LOSTS 000000 by the microcode's descending IIC fence-scan
-        /// (both chips' Group Enable inputs asserted), Read Vector must report the LOW
-        /// group's /GS asserted with vector 3 - i.e. IDB value 0b10011: bit4 = lo /GS,
-        /// bit3 = hi /GS (clear!), bits 0-2 = pin number. The pre-fix Group Signal
-        /// implementation mirrored only the GE inputs latched by the last Load Status, so
-        /// this exact state returned 0b11000 (BOTH group signals asserted, vector 0) - the
-        /// microcode read the hi-group bit, jumped to EXT14 ("internal interrupt"), entered
-        /// level 14 with no internal fault pending in pins 4-13, and the level-14 handler's
-        /// TRA IIC poll loop then hung forever at macro P 020626/020627.
+        /// The clock asks (pin 3, low chip) and nothing else, with the fence at the bottom. The vector word must be 3: the micro
+        /// code jumps with its low four bits, and a bit 3 here would send it to the internal interrupts of level 14.
         /// </summary>
         [Test]
-        public void ReadVector_LoneLowChipRequest_AfterLostsZero_ReportsLowGroupOnly()
+        public void ReadVector_LoneLowChipRequest_GivesItsNumber()
         {
             pic.LatchMaskBus(0x0000);
             pic.Exec(Am2914Instruction.LDM);
             pic.Exec(Am2914Instruction.ENIN);
 
-            // The dispatch-time state from the traced hang: fence scan ended with
-            // LOSTS 000000 - status 0, BOTH Group Enable inputs asserted.
-            pic.ExecuteLoadStatus(0x0000);
+            pic.ExecuteLoadStatus(0x0008);
 
             pic.SetInterruptPIN(InterruptPin.INT13); // pin 3, LOW chip - the 20ms RTC
 
             ushort vector = pic.ExecuteReadVector();
 
-            Assert.That(vector & 0b111, Is.EqualTo(3), "Vector bits 0-2 must identify pin 3 (BINT13/RTC)");
-            Assert.That(vector & (1 << 4), Is.Not.EqualTo(0), "LOW group /GS (bit 4) must be asserted - the winning request is on the low chip");
-            Assert.That(vector & (1 << 3), Is.EqualTo(0), "HIGH group /GS (bit 3) must NOT be asserted - nothing is pending on the high chip; " +
-                "a spurious hi /GS here sends the microcode down the EXT14/level-14 internal-interrupt path and hangs TRA IIC");
+            Assert.That(vector, Is.EqualTo(3));
         }
 
         /// <summary>
         /// Companion to the test above: when requests are pending on BOTH chips, the HIGH
         /// chip (pins 8-15: internal faults + BINT14/15) must win exclusively - its Ripple
         /// Disable output feeds the LOW chip's Interrupt Disable input in the ND-100
-        /// schematic, so device interrupts can never outrank internal faults. Exactly one
-        /// group signal may be reported; the microcode dispatches on whichever /GS bit it
-        /// sees first.
+        /// schematic, so device interrupts can never outrank internal faults.
         /// </summary>
         [Test]
         public void ReadVector_RequestsOnBothChips_HighChipWinsExclusively()
@@ -168,16 +152,14 @@ namespace ND100MicroCpu.Core.Tests.PIC
             pic.LatchMaskBus(0x0000);
             pic.Exec(Am2914Instruction.LDM);
             pic.Exec(Am2914Instruction.ENIN);
-            pic.ExecuteLoadStatus(0x0000);
+            pic.ExecuteLoadStatus(0x0008);
 
             pic.SetInterruptPIN(InterruptPin.INT13);   // pin 3, LOW chip
             pic.SetInterruptPIN(InterruptPin.POWFAIL); // pin 13, HIGH chip (bit 5 there)
 
             ushort vector = pic.ExecuteReadVector();
 
-            Assert.That(vector & (1 << 3), Is.Not.EqualTo(0), "HIGH group /GS (bit 3) must be asserted - POWFAIL outranks the RTC");
-            Assert.That(vector & (1 << 4), Is.EqualTo(0), "LOW group /GS (bit 4) must NOT be asserted while the high chip holds the winning request");
-            Assert.That(vector & 0b111, Is.EqualTo(5), "Vector bits 0-2 must identify pin 13 = bit 5 within the high chip");
+            Assert.That(vector, Is.EqualTo(13), "POWFAIL outranks the clock");
         }
 
         /// <summary>

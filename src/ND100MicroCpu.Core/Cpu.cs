@@ -3566,8 +3566,8 @@ h, for your emulator! You need to know exactly which microcode bits to read to r
                     hw.idb.Latch(hw.cpu_regs.ControlStoreAddress); // TODO, Need offset int control store ?? See Command 36,1 RWCS
                     break;
                 case IDBSource.PICVC: // See command EPIC
-                    hw.idb.Latch(hw.pic.ExecuteReadVector());
-                    //ExecuteEpicCommands(PriorityInterruptController.Am2914Instruction.RDVC);
+                    // Only the bus. The clock edge belongs to COMM,EPIC of the same micro word; read here as well, the vector was read twice.
+                    hw.idb.Latch(hw.pic.ReadVectorWord());
                     break;
                 case IDBSource.spare1:
                     hw.idb.Latch(0);

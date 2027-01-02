@@ -145,8 +145,10 @@ namespace ND100MicroCpu.Core.AMD
         Overflow Flip-Flops, all on the clock LOW-to-HIGH transition.
 
 
-        NOTE: The AM2914 documentation references LGE flip-flop, which is the "Lowest Group Enabled Flip-Flop"
-              This is not in use in the BUFALU interface, and hence ignored.
+        NOTE: The gates behind the outputs are figure 2 of the datasheet (Advanced Micro Devices, AIS-WCP-2300-01/87, page 7).
+              Figure 2 does not show the input gates of the Lowest Group Enabled flip-flop and of the status register. Those are taken
+              from the drawings of the DELILAH gate array of the ND-120, which has two such groups in one chip
+              (sheets INTR/CNTLR/IRGEL, MDCD and VECGEN). They agree with the pin descriptions of the datasheet.
      
 
         Input Pins	            Description
@@ -629,12 +631,8 @@ namespace ND100MicroCpu.Core.AMD
         /// </returns>
         public byte ReadStatusBus()
         {
-            if (_interruptDisable == false)  // Active low
-            {
-                return 0; // No interrupts detected when disabled
-            }
-
-            return _statusBus;
+            // Only the group with the Lowest Group Enabled flip-flop set drives the bus.
+            return _groupSignal ? (byte)0 : _statusRegister;
         }
 
 
@@ -683,18 +681,28 @@ namespace ND100MicroCpu.Core.AMD
         {
             get
             {
-                //Utils.Log($"[Read-IRQ: P:{_interruptDetected} E:{_interruptRequestEnableFlipFlop}]");
-
-                if (_interruptDisable == false) return true; // If chip is disabled, return "NO INTERRUPT DETECTED";
-                                                             //if (_groupEnable_FlipFlop == true) return true; // If GROUP_ENABLE is HIGH (active low), means we are disabled. So no Interrupt signals
-
-                if (_statusRegister > _priorityEncoder) return true; // No interrupt if the STATUS register is higher than the caculated interrupt vector
-
-                if (_interruptDetected & _interruptRequestEnableFlipFlop) return false;
-                return true;
+                // Figure 2: the NAND of PASS ALL and the interrupt request enable flip-flop.
+                return !(PassAll && _interruptRequestEnableFlipFlop);
             }
         }
 
+
+        /// <summary>
+        /// There is an unmasked request in this group, and its vector is at or above the status register (DET and PASS PRIORITY in figure 2).
+        /// </summary>
+        bool RequestPassesPriority
+        {
+            get => _interruptDetected && _priorityEncoder >= _statusRegister;
+        }
+
+        /// <summary>
+        /// PASS ALL in figure 2: this group has a request to give, and no higher group disables it.
+        /// The interrupt request enable flip-flop is not part of it.
+        /// </summary>
+        bool PassAll
+        {
+            get => _interruptDisable && RequestPassesPriority;
+        }
 
         /// <summary>
         /// Called from HW when there is an interrupt to clear specific interrupt bits
@@ -877,7 +885,11 @@ namespace ND100MicroCpu.Core.AMD
         private void LoadStatus()
         {
             _statusOverflow = true; // active low - so true = disabled
-            _statusRegister = _statusBus;
+
+            // Table 1: "Load status register from S bus and LGE flip-flop from GE input". All groups get the same three bits;
+            // a group that is not the lowest enabled one lies above the fence, and its status becomes 0.
+            _groupSignal = _groupEnable;
+            _statusRegister = _groupEnable ? (byte)0 : _statusBus;
             RecalcPriorityEncoder();
 
         }
@@ -891,8 +903,7 @@ namespace ND100MicroCpu.Core.AMD
         /// <returns></returns>
         private void ReadStatusRegister()
         {
-            RecalcGroupSignal();
-            _statusBus = _statusRegister;
+            if (!_groupSignal) _statusBus = _statusRegister;
         }
 
         #endregion Status Register Functions
@@ -940,63 +951,28 @@ namespace ND100MicroCpu.Core.AMD
         private void ReadVector()
         {
 
-            _gas = CalculateGAS(_interruptRequestEnableFlipFlop, _interruptDetected, _interruptDisable);
+            // All flip-flops are loaded on the same clock edge, so every input is taken before any of them changes.
+            bool passAll = PassAll;
+            bool gas = CalculateGAS(Am2914Instruction.RDVC);
+            byte vector = _priorityEncoder;
 
+            _gas = gas;
+            _vectorClaim = !passAll; // active low
 
-            RecalcPriorityEncoder();
+            // The vector outputs are only on when this group gives the vector.
+            _vectorOutput = passAll ? vector : (byte)0;
 
-            // VECTOR CLAIM during Read Vector: identifies whether THIS chip holds the
-            // winning (unmasked, above-fence, enabled) pending request being vectored - the
-            // ND-110 microcode reads both chips' claim flags as vector bits 3/4 and
-            // dispatches on them (hi claim => internal-interrupt path EXT14/level 14, lo
-            // claim => device levels 10-13). Before 2026-07-11 this was derived from
-            // _groupSignal, which only mirrored the Group Enable input latched by the last
-            // Load Status: after the IIC fence-scan ended with LOSTS 000000 (both GE
-            // asserted) a lone RTC request on the LOW chip was reported with the HIGH claim
-            // asserted + vector 0 -> the microcode took EXT14, entered level 14 with no
-            // internal fault pending, and TRA IIC hung forever (INSTRUCTION-VERIFY "0!"
-            // hang, traced 2026-07-11).
-            // Output_InterruptRequest is active LOW and already combines _interruptDetected
-            // (detect AND NOT mask), the status fence comparison, the interrupt-request
-            // enable flip-flop, and Input_InterruptDisable (wired by PropagateSignals from
-            // the higher-priority chip's Ripple Disable) - exactly the "this chip wins"
-            // condition. Latch it BEFORE the status auto-increment below so the decision
-            // uses the pre-read fence.
-            // NOTE: must NOT be latched into _groupSignal - that is the Lowest Group
-            // Enabled flip-flop, whose GE-latch semantics InterruptSubSystem.ReadIRQ()'s
-            // cascade group gating depends on. A first version that overwrote _groupSignal
-            // here silenced the low chip's /IRQ contribution after unrelated vector reads,
-            // stalling INSTRUCTION-VERIFY's interrupt-driven banner printing mid-line.
-            _vectorClaim = Output_InterruptRequest; // both active LOW: asserted = this chip supplies the vector
+            // The Lowest Group Enabled flip-flop: LOW when this group gave the vector and can take the next one (the vector was not 7),
+            // or when the next lower group gave its vector 7 and this group has no request. Otherwise HIGH.
+            _groupSignal = (_gar && !_interruptDetected) || !gas || !_interruptDisable;
 
-            if (_interruptDisable == false)
-            {
-                _vectorOutput = 0;
-                return; // We are disabled
-            }
+            // V + 1 in the group that gave the vector, 0 in the others. After vector 7 the three bits are 0,
+            // and the status overflow flip-flop says that nothing is above.
+            _statusRegister = passAll ? (byte)((vector + 1) & 0x07) : (byte)0;
+            _statusOverflow = gas; // both active low
 
-            _vectorOutput = PriorityEncoder;
-            // if the calculated vector is higher in priority than the current vector held in the vector hold register,
-            // the chip updates the vector hold register with the new vector.
-            //if (_vectorOutput > _vectorHoldingRegister)
-            if (_vectorOutput >= _statusRegister)
-            {
-                _vectorHoldingRegister = _vectorOutput;
-            }
-
-
-            if (_vectorOutput == 7)
-            {
-                // Interrupt 7 is detected, set the status overflow
-                _statusOverflow = false; // active low
-            }
-
-
-            if (_interruptDetected)
-            {
-                _statusRegister = (byte)(_vectorHoldingRegister + 1);
-                VectorClear_FlipFlop = true;
-            }
+            _vectorHoldingRegister = vector;
+            VectorClear_FlipFlop = passAll;
         }
         #endregion Vectored Output
 
@@ -1061,6 +1037,7 @@ namespace ND100MicroCpu.Core.AMD
         {
             //The PIC command CLRIN clear the interrupt latches and registers
             InterruptDetectRegister = 0xFF; // Interrupt detection is Active low, so set all high means all is cleared
+            VectorClear_FlipFlop = false;
         }
 
 
@@ -1101,22 +1078,16 @@ namespace ND100MicroCpu.Core.AMD
             // Clear pending IRQ
             _interruptDetected = false;
 
-            // Pin 6, default set chip to "not disabled".
-            _interruptDisable = true; // low = disabled, high=not disabled
-
 
             #region For cascading
 
-            // Recalc Group Advanced Send
-            //RecalcGas();
+            // No vector is read, so Group Advance Send is HIGH.
             _gas = true;
-            // 
-            // The Group Advance Receive and Group Enable inputs should be connected to ground so that the Lowest Group Enabled flip-flop is forced
-            // LOW during a Master Clear or Load Status microinstruction.
-            RecalcGroupSignal();
 
-            // Status Overflow should be connected to the Interrupt Disable to disable interrupts when vector seven is read.
-            // The Group Advance Send, Ripple Disable, Group Signal, and Parallel Disable pins should be left open.
+            // The Lowest Group Enabled flip-flop is loaded from Group Advance Receive, which is LOW on the lowest group only.
+            _groupSignal = _gar;
+            VectorClear_FlipFlop = false;
+            _vectorClaim = true;
             #endregion For cascading
 
 
@@ -1131,95 +1102,38 @@ namespace ND100MicroCpu.Core.AMD
         /// /GE  => /Group Enable
         /// (Active LOW)
         /// 
-        /// Input to the lowest Group Enable flip-flop
+        /// Input to the Lowest Group Enabled flip-flop, which takes it in the Load Status instruction and at no other time.
         /// </summary>
         public bool Input_GroupEnable
         {
-            set
-            {
-                _groupEnable_FlipFlop = value;
-                RecalcGroupSignal();
-            }
+            set => _groupEnable = value;
         }
 
         /// <summary>
-        /// Group Enable - Active LOW
+        /// The level on the Group Enable pin. Active LOW
         /// </summary>
-        private bool _groupEnable_FlipFlop;
+        private bool _groupEnable;
 
 
         /// <summary>
-        /// According to a truth table generated by ChatGPT after reading the spec, this is the way
+        /// Group Advance Send: LOW in a Read Vector instruction when this group gives the vector and it is vector seven,
+        /// the highest of the group. HIGH in all other instructions.
         /// </summary>
-        void RecalcGroupSignal()
+        /// <param name="instruction">
+        /// The instruction on I3-I0.
+        /// </param>
+        /// <returns>
+        /// The output, active low.
+        /// </returns>
+        public bool CalculateGAS(Am2914Instruction instruction)
         {
-            // TODO: Validate this!!!
-
-
-            if ((_groupEnable_FlipFlop == false))// && (_gar == false))
-            {
-                _groupSignal = false; // Active LOW
-            }
-            else
-            {
-                _groupSignal = true;
-            }
-        }
-
-
-        /// <summary>
-        /// Recalculate Group Advance Send
-        /// 
-        /// When the Group Advance Send (GAS) signal goes LOW during a Read Vector microinstruction, 
-        /// it will remain LOW until the next Vector Read microinstruction is executed,
-        /// or until the next Master Clear microinstruction is executed.
-        /// 
-        /// The GAS signal is used to transfer status information between cascaded groups in a multi-chip system, 
-        /// and it goes LOW when the highest priority vector(vector seven) of the group is being read.
-        /// 
-        /// The GAS signal must be connected to the Group Advance Receive (GAR) input of the next higher group to transfer the status information. 
-        /// When the next Vector Read microinstruction is executed in the current group, the GAS signal will go HIGH again, indicating that the current group has finished transferring status information to the next higher group.
-        /// 
-        /// Alternatively, if the next Master Clear microinstruction is executed in the current group, the GAS signal will also go HIGH, indicating that the current group has been reset and is ready to start a new interrupt cycle.
-        /// </summary>
-        void RecalcGas()
-        {
-            if (InterruptRequestEnabled_FlipFlop == false) // Interrupt request disabled
-            {
-                _gas = true;
-            }
-            else if (_interruptDisable == false) // all interrupts disabled, chip disabled..
-            {
-                _gas = false;
-            }
-        }
-
-        /// <summary>
-        /// Function to calculate GAS (Group Advance Send). Called upon during Read Vector
-        /// </summary>
-        /// <param name="IRE">Interrupt Request Enable </param>
-        /// <param name="IR">Interrupt Request</param>
-        /// <param name="ID">Interrupt Disable</param>
-        /// <returns></returns>
-        public bool CalculateGAS(bool IRE, bool IR, bool ID)
-        {
-            if (!IRE) // Interrupts are disabled in the current group
-            {
-                return true; // GAS is HIGH
-            }
-            else if (IR && !ID) // There is an unmasked interrupt request in the current group and interrupts are not disabled
-            {
-                return false; // GAS is LOW
-            }
-            else // Interrupts are enabled but there are no unmasked interrupt requests or interrupts are disabled
-            {
-                return true; // GAS is HIGH
-            }
+            return !(instruction == Am2914Instruction.RDVC && PassAll && _priorityEncoder == 7);
         }
 
         /// <summary>
         /// /GAR => /GroupAdvanceReceive
         /// Active LOW
+        /// Loads the Lowest Group Enabled flip-flop in Master Clear and Read Vector. Connected to GND on the lowest group.
         /// 
         /// Pin 4
         /// </summary>
@@ -1228,7 +1142,6 @@ namespace ND100MicroCpu.Core.AMD
             set
             {
                 _gar = value;
-                RecalcGroupSignal();
             }
         }
         private bool _gar;
@@ -1237,8 +1150,7 @@ namespace ND100MicroCpu.Core.AMD
         /// <summary>
         /// GroupAdvanceSend (internal)
         /// Active LOW
-        /// The "GROUP ADVANCE SEND" is an output signal that indicates when the AM2914 has acknowledged an interrupt and 
-        /// is sending a group advance signal to the next lower priority interrupt controller in the daisy chain.
+        /// The level during the last instruction. It goes to Group Advance Receive of the next higher group.
         /// </summary>
         public bool Output_GroupAdvanceSend
         {
@@ -1270,80 +1182,27 @@ namespace ND100MicroCpu.Core.AMD
         /// <summary>
         /// /RD => /RippleDisable
         /// Pin 7
+        ///
+        /// "This output is LOW when Interrupt Disable is LOW, or the Lowest Group Enabled is LOW, or an Interrupt Request is generated in
+        /// the group. This output is connected to the Interrupt Disable input of the next lower group."
+        /// In figure 2 the request is the one before the interrupt request enable flip-flop.
         /// </summary>
-        /// The "RIPPLE DISABLE" (RD) pin is an output signal on the AM2914 Priority Interrupt Controller (PIC). 
-		/// This signal is used in a daisy-chained configuration of multiple AM2914 PICs, where each PIC is assigned a different priority level.
-		/// 
-		/// The purpose of the "RIPPLE DISABLE" signal is to inform the higher priority PIC in the chain that the current PIC has acknowledged an interrupt 
-		/// request and is processing it.When the RD signal is activated, it prevents the higher priority PIC from acknowledging any new interrupt requests, 
-		/// ensuring that the current PIC can handle its interrupt without being interrupted by higher priority requests.
-		/// 
-		/// The "RIPPLE DISABLE" signal is calculated based on the status of the interrupt requests and the internal state of the PIC.
-		/// 
-		/// The RD signal will be activated (low) under the following conditions:
-		/// *  At least one of the interrupt request inputs (IRQ0-IRQ7) is active.
-		/// *  The "Group Enable" (GE) input is active low(0).
-		/// *  The "Group Advance Receive" (GAR) input is inactive high(1).
-		/// *  The "Interrupt Disable" (DI) input is inactive high(1).
-		/// 
-		/// When these conditions are met, the RD output signal will be low(0), indicating that the current PIC has acknowledged an interrupt request and is processing it.
-		/// If any of the conditions are not met, the RD signal will be inactive high (1), meaning that the current PIC is not processing an interrupt request, 
-		/// and the higher priority PIC is free to acknowledge new requests.
-		/// 
-		/// In summary, the "RIPPLE DISABLE" pin is an output signal used to communicate the interrupt processing status between PICs in a daisy-chained configuration.
-		/// It is calculated based on the state of the input pins and the internal status of the PIC.The RD signal is activated (low) 
-		/// when the current PIC is processing an interrupt request and remains inactive (high) when no interrupt request is being processed.
-		/// 
-		/// The "RIPPLE DISABLE" (RD) output signal is connected to the "Interrupt Disable" (DI) input pin of the next higher priority PIC in the daisy chain. 
-		/// When the RD signal is activated (low), it informs the higher priority PIC that the current PIC is processing an interrupt request, 
-		/// which causes the DI input of the higher priority PIC to become active low (0), preventing the higher priority PIC from acknowledging 
-		/// new interrupt requests until the lower priority PIC has completed processing its current interrupt.
-		/// 
-		/// <returns></returns>
-		public bool Output_RippleDisable
+        public bool Output_RippleDisable
         {
-            get => CalculateRD(_interruptDisable, _groupEnable_FlipFlop, Output_InterruptRequest);
+            get => _interruptDisable && _groupSignal && !RequestPassesPriority;
         }
-        private bool _rippleDisable;
+
         /// <summary>
-        /// Computes the ripple disable output from its inputs, as the datasheet logic diagram wires them.
+        /// PD => ParallelDisable
+        /// Pin 8
+        /// Active HIGH
+        ///
+        /// "This output is HIGH when the Lowest Group Enabled flip-flop is LOW or an interrupt is generated in the group."
         /// </summary>
-        /// <param name="interruptDisable">
-        /// The interrupt disable input.
-        /// </param>
-        /// <param name="lowestGroupEnabled">
-        /// The group enable flip-flop of the lowest group.
-        /// </param>
-        /// <param name="interruptRequest">
-        /// The interrupt request output.
-        /// </param>
-        /// <returns>
-        /// The ripple disable output.
-        /// </returns>
-        public bool CalculateRD(bool interruptDisable, bool lowestGroupEnabled, bool interruptRequest)
+        public bool Output_ParallelDisable
         {
-            _rippleDisable = true;
-
-            if (
-                (_interruptDetected) &&
-                (_groupEnable_FlipFlop == false) && // "Group Enable" (GE) input is active low(0).
-                (_gar == true) && // "Group Advance Receive" (GAR) input is inactive high(1).
-                (_interruptDisable == true)  // "Interrupt Disable" (DI) input is inactive high(1).
-                )
-                _rippleDisable = false;
-
-            //if (!interruptDisable || !lowestGroupEnabled || !interruptRequest)
-            //{
-            //	_rippleDisable= false; // RD is active (LOW)
-            //}
-            //else
-            //{
-            //	_rippleDisable= true; // RD is inactive (HIGH)
-            //}
-
-            return _rippleDisable; // inactive..
+            get => !_groupSignal || RequestPassesPriority;
         }
-
 
         /// <summary>
         /// /GS => /Group Signal
@@ -1361,18 +1220,21 @@ namespace ND100MicroCpu.Core.AMD
         bool _groupSignal;
 
         /// <summary>
-        /// Vector-claim flag latched by Read Vector (RDVC): active LOW - asserted (false)
-        /// when THIS chip held the winning pending unmasked request at the moment of the
-        /// vector read and therefore supplies the vector. Kept separate from
-        /// Output_GroupSignal (the Lowest Group Enabled flip-flop), whose GE-latch
-        /// semantics the /IRQ cascade group gating depends on - see the comment inside
-        /// ReadVector().
+        /// Whether the last Read Vector found the vector in this chip (PASS ALL at the clock edge). Active LOW.
         /// </summary>
         public bool Output_VectorClaim
         {
             get => _vectorClaim;
         }
-        bool _vectorClaim = true; // inactive (no claim) until the first RDVC
+        bool _vectorClaim = true; // inactive until the first RDVC
+
+        /// <summary>
+        /// The vector outputs V2-V0 in a Read Vector instruction, before the clock edge: the vector when this group gives it, else 0.
+        /// </summary>
+        public byte VectorPins
+        {
+            get => PassAll ? _priorityEncoder : (byte)0;
+        }
 
         /// <summary>
         /// /ID -> /InterruptDisable
@@ -1385,22 +1247,14 @@ namespace ND100MicroCpu.Core.AMD
             set
             {
                 _interruptDisable = value;
-                RecalcIntrRequestAndGroupEnableLogic();
             }
         }
 
 
         /// <summary>
-        /// Active low
+        /// Active low. It is an input pin, so Master Clear does not change it.
         /// </summary>
-        bool _interruptDisable;
-
-
-        void RecalcIntrRequestAndGroupEnableLogic()
-        {
-            if (_interruptDisable == false)
-                _rippleDisable = false;
-        }
+        bool _interruptDisable = true;
         #endregion Group 
 
     }

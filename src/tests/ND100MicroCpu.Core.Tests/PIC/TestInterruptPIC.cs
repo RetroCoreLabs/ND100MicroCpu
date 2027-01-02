@@ -100,7 +100,7 @@ namespace ND100MicroCpu.Core.Tests.PIC
             //   LDSTA: loads the status (fence) register; IRQ only for requests >= status.
             //   /IRQ is active LOW.
             // Cascading (ND-100 CPU card, chips 21A/B=high, 23A/B=low): ExecuteReadVector returns
-            // bits 0-2 = vector within winning chip, bit 3 = high chip /GS, bit 4 = low chip /GS.
+            // bits 0-2 = vector within winning chip, bit 3 = Parallel Disable of the high chip (the request is in the high group).
 
             // Initialize PIC
             cpu.hw.pic.Exec(Am2914Instruction.MCLR); // Master Clear: all interrupts enabled, fence 0
@@ -112,10 +112,10 @@ namespace ND100MicroCpu.Core.Tests.PIC
             bool irq = cpu.hw.pic.ReadInterruptRequestPin; // active LOW
             Assert.That(irq, Is.EqualTo(false), "IRQ must be asserted right after MCLR + request (mask cleared by MCLR)");
 
-            // Read vector: pin 2 on the LOW chip wins -> bits 0-2 = 2, bit 4 = low chip /GS asserted
+            // Read vector: pin 2 on the LOW chip wins -> bits 0-2 = 2, bit 3 = 0
             ushort v1 = cpu.hw.pic.ExecuteReadVector();
             Assert.That(v1 & 0x07, Is.EqualTo(2), "Vector must be 2 (pin 2 = BINT12 pending, unmasked, fence 0)");
-            Assert.That(v1, Is.EqualTo(2 | 0b10000), "Low chip /GS (bit 4) must be asserted, high chip /GS (bit 3) clear");
+            Assert.That(v1, Is.EqualTo(2), "The word is the number of the request, 0-15");
 
             // Datasheet: RDVC loads vector+1 into the status register (fence now 3 on the low chip)
             Assert.That(cpu.hw.pic.ReadStatus() & 0xFF, Is.EqualTo(3), "Low chip status must be vector+1 = 3 after RDVC");
@@ -130,8 +130,8 @@ namespace ND100MicroCpu.Core.Tests.PIC
             Assert.That(cpu.hw.pic.ReadInterruptDetect(), Is.EqualTo((ushort)0xFFFD), // all high except pin 1
                 "CLRVC must clear exactly the last-read vector's latch (pin 2); pin 1 still pending (active low)");
 
-            // Lower the fence back to 0 and re-enable both groups (LOSTS 0: status=0, both /GE asserted)
-            cpu.hw.pic.ExecuteLoadStatus(0);
+            // Lower the fence to the bottom as the micro code does (PIC,LOSTS B,10: status 0, low group)
+            cpu.hw.pic.ExecuteLoadStatus(0x08);
             irq = cpu.hw.pic.ReadInterruptRequestPin;
             Assert.That(irq, Is.EqualTo(false), "With fence 0 the pending pin-1 request must assert IRQ");
 
@@ -146,7 +146,7 @@ namespace ND100MicroCpu.Core.Tests.PIC
 
             // Read vector: now pin 1 (BINT11) wins
             ushort v2 = cpu.hw.pic.ExecuteReadVector();
-            Assert.That(v2, Is.EqualTo(1 | 0b10000), "Vector must be 1 (pin 1) with low chip /GS asserted");
+            Assert.That(v2, Is.EqualTo(1), "Vector must be 1 (pin 1)");
 
             // Clear it: no requests left at all
             cpu.hw.pic.Exec(Am2914Instruction.CLRVC);
@@ -216,7 +216,7 @@ namespace ND100MicroCpu.Core.Tests.PIC
                 mask = mask >> 1 | (mask & 0x01) << 15;
                 GPR = GPR >> 1;
 
-                cpu.hw.pic.ExecuteLoadStatus(0x00);
+                cpu.hw.pic.ExecuteLoadStatus(0x08); // APID3: PIC,LOSTS B,10
             }
 
             Console.WriteLine();
@@ -1088,13 +1088,10 @@ namespace ND100MicroCpu.Core.Tests.PIC
 
             // Trigger Interrupt 12
             cpu.hw.pic.SetInterruptPIN(InterruptPin.INT12);
-            // EXPECTATION FIXED 2026-07-11: the microcode at CS 000017 ("PIC,RVECT B,R1 ... IDBS,PICVC")
-            // stores the FULL vector word read from the PIC pair into R1, and since commit f29ba3b
-            // (Am2914 /GS fix) that word is: bits 0-2 = vector within the winning chip, bit 3 = high
-            // chip /GS, bit 4 = low chip /GS. BINT12 is pin 2 on the LOW chip, so R1 = 2 | (1<<4) = 18
-            // (octal 22), not the bare pin number 2. The MACRI dispatch (CS 000054, T,JMPAOPR into the
-            // 16-entry ITSRV table at CS 003740) uses the low 4 bits, entry 2 -> level 12.
-            ushort expected_val = (ushort)((int)InterruptPin.INT12 | (1 << 4));
+            // The microcode at CS 000017 ("PIC,RVECT B,R1 ... IDBS,PICVC") stores the vector word in R1. It is the number of the
+            // request, 0-15 (drawing CGA/IDBCTL of the ND-120: bits 4-15 are 0), and BINT12 is request 2.
+            // The MACRI dispatch (CS 000054, T,JMPAOPR into the 16-entry ITSRV table at CS 003740) takes entry 2 -> level 12.
+            ushort expected_val = (ushort)InterruptPin.INT12;
 
             Utils.LogEOL();
             Utils.Log("Triggered Interrupt 12");

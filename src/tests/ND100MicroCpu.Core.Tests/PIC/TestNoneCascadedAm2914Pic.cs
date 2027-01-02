@@ -171,7 +171,9 @@ namespace ND100MicroCpu.Core.Tests.PIC
 
             Assert.That(chip.InterruptDetectRegister, Is.EqualTo(0xFF));
             Assert.That(chip.Output_InterruptRequest, Is.EqualTo(true));
-            Assert.That(chip.Output_RippleDisable, Is.EqualTo(true)); // ripple disable should not be active
+            chip.ExecuteInstruction(Am2914.Am2914Instruction.MCLR);
+            // Group Advance Receive is LOW, so this is the lowest enabled group, and Ripple Disable is LOW (datasheet, pin description).
+            Assert.That(chip.Output_RippleDisable, Is.EqualTo(false));
 
 
             // Enable all interrupts
@@ -317,18 +319,18 @@ namespace ND100MicroCpu.Core.Tests.PIC
             // Execute the RDVC instruction to read the interrupt vector of the highest priority interrupt
             chip.ExecuteInstruction(Am2914.Am2914Instruction.RDVC);
 
-            // Vector holding should still be 3
-            Assert.That(chip.VectorHoldingRegister, Is.EqualTo(3));
+            // Every Read Vector loads the vector hold register; with no request the encoder gives 0
+            Assert.That(chip.VectorHoldingRegister, Is.EqualTo(0));
 
-            // Assert that the status register fence is NOT updated (shouldnt update down automatic)
-            Assert.That(chip.StatusRegister, Is.EqualTo(3 + 1));
+            // A group that does not give the vector gets status 0 (drawing CGA/INTR/CNTLR/VECGEN/STAT of the ND-120)
+            Assert.That(chip.StatusRegister, Is.EqualTo(0));
 
             // Load new status to clear the overflow, status fence and make vector
             chip.LatchStatusBus(0);
             chip.ExecuteInstruction(Am2914.Am2914Instruction.LDSTA);
 
-            // Vector holding should still be 3
-            Assert.That(chip.VectorHoldingRegister, Is.EqualTo(3));
+            // Load Status does not touch the vector hold register
+            Assert.That(chip.VectorHoldingRegister, Is.EqualTo(0));
 
             // Assert that the status register fence is updated
             Assert.That(chip.StatusRegister, Is.EqualTo(0));
@@ -336,7 +338,6 @@ namespace ND100MicroCpu.Core.Tests.PIC
             // Execute the RDVC instruction to read the interrupt vector of the highest priority interrupt
             chip.ExecuteInstruction(Am2914.Am2914Instruction.RDVC);
 
-            // Vector holding should still be 3
             Assert.That(chip.VectorHoldingRegister, Is.EqualTo(0));
 
             // Assert that the status register fence is updated
@@ -396,14 +397,14 @@ namespace ND100MicroCpu.Core.Tests.PIC
             // Assert that the vector hold register is set to the correct value
             Assert.That(chip.VectorHoldingRegister, Is.EqualTo(7));
 
-            // Assert that the status fence is set to the correct value
-            Assert.That(chip.StatusRegister, Is.EqualTo(8));
+            // 7 + 1 in three bits is 0; the status overflow flip-flop says that nothing is above
+            Assert.That(chip.StatusRegister, Is.EqualTo(0));
+            Assert.That(chip.Output_StatusOverflow, Is.EqualTo(false));
 
             // Clear the last vector
             chip.ExecuteInstruction(Am2914.Am2914Instruction.CLRVC);
 
-            // Assert that the status fence is still 8
-            Assert.That(chip.StatusRegister, Is.EqualTo(8));
+            Assert.That(chip.StatusRegister, Is.EqualTo(0));
             Assert.That(chip.Output_StatusOverflow, Is.EqualTo(false)); // should still indicate overflow
 
             // Load new status to clear the overflow
@@ -429,21 +430,19 @@ namespace ND100MicroCpu.Core.Tests.PIC
             var chip = new Am2914();
             chip.Input_GroupAdvanceReceive = false; // GND
 
-            // Test that Group Signal is initially LOW when Group Enable is LOW
-            chip.Input_GroupEnable = false;
-            Assert.That(chip.Output_GroupSignal, Is.EqualTo(false));
+            chip.ExecuteInstruction(Am2914.Am2914Instruction.MCLR);
+            Assert.That(chip.Output_GroupSignal, Is.EqualTo(false), "Master Clear loads Group Advance Receive");
 
-            // Test that Group Signal is initially HIGH when Group Enable is HIGH
+            // The pin alone changes nothing; the flip-flop takes it in Load Status
             chip.Input_GroupEnable = true;
+            Assert.That(chip.Output_GroupSignal, Is.EqualTo(false));
+            chip.ExecuteInstruction(Am2914.Am2914Instruction.LDSTA);
             Assert.That(chip.Output_GroupSignal, Is.EqualTo(true));
 
-            // Test that Group Signal remains LOW when Group Enable is changed to LOW
             chip.Input_GroupEnable = false;
-            Assert.That(chip.Output_GroupSignal, Is.EqualTo(false));
-
-            // Test that Group Signal remains HIGH when Group Enable is changed to HIGH
-            chip.Input_GroupEnable = true;
             Assert.That(chip.Output_GroupSignal, Is.EqualTo(true));
+            chip.ExecuteInstruction(Am2914.Am2914Instruction.LDSTA);
+            Assert.That(chip.Output_GroupSignal, Is.EqualTo(false));
         }
 
 #if _not_yet_

@@ -42,6 +42,9 @@ namespace ND100MicroCpu.Core
 
             // Pin 4 (/GAR) of 23AB connected to GND
             pic_low.Input_GroupAdvanceReceive = false;
+
+            // With the pins wired, Master Clear makes the low chip the lowest enabled group.
+            Exec(Am2914Instruction.MCLR);
         }
 
         /// <summary>
@@ -113,25 +116,10 @@ namespace ND100MicroCpu.Core
         /// <returns></returns>
         internal bool ReadIRQ()
         {
-            bool retval = true;
-
-            if (pic_high.Output_InterruptRequest == false) retval = false;
-
-            // GROUP GATING (2026-07-11): The low chip (pins 0-7) may only raise an interrupt
-            // request when its group is the "lowest group enabled" (its /GE input - status
-            // bit 4 loaded by LOSTS in ExecuteLoadStatus - is active/LOW). When the status
-            // fence lies in the HIGH group (e.g. the TRA IIC scan in ND-110-RASK.LISTING.TXT
-            // CS 000702-000706 loading fences 25..16 octal = 1GGGB SSS with bit4=1), every
-            // low-chip pin is BELOW the fence and must be silent. Without this gate a pending
-            // low-chip interrupt (e.g. PAGEF, pin 6) answered already at fence 25 octal and
-            // TRA IIC decoded it as IIC=10 (POW) instead of IIC=3 (PF).
-            // Output_GroupSignal is the LGE flip-flop output: false (active LOW) = this group
-            // is the lowest enabled group.
-            if ((pic_low.Output_GroupSignal == false) && (pic_low.Output_InterruptRequest == false)) retval = false;
-
-            //Utils.Log($"Read /IRQ={retval}");
-            //Debug.WriteLine($"Read /IRQ={retval}");
-            return retval;
+            // The two outputs are open collector, wired together. Which group may ask is decided by the chips themselves:
+            // Ripple Disable of the high chip holds the low chip back while the fence lies in the high group or the high chip asks.
+            PropagateSignals();
+            return pic_high.Output_InterruptRequest && pic_low.Output_InterruptRequest;
         }
 
         /// <summary>
@@ -163,6 +151,10 @@ namespace ND100MicroCpu.Core
         /// <param name="instruction"></param>
         public void Exec(Am2914Instruction instruction)
         {
+            // The inputs are settled before the clock edge that both chips share.
+            PropagateSignals();
+            pic_high.Input_GroupAdvanceReceive = pic_low.CalculateGAS(instruction);
+
             // Capture before-state only when someone is listening (zero cost otherwise).
             if (OnPicExec != null)
             {
@@ -217,19 +209,21 @@ namespace ND100MicroCpu.Core
         }
 
         /// <summary>
-        /// Reads the Status bus from both Am2914 and returns their 8 bits results in one 16 bit word
+        /// Reads the status word: bits 0-2 the status register of the lowest enabled group, bit 3 the Group Signal of the high chip,
+        /// bit 4 the Group Signal of the low chip (both active low). It is the word Load Status takes, and the micro code saves
+        /// and restores the fence with it. Drawing CGA/IDBCTL of the ND-120.
         /// </summary>
         /// <returns>
-        /// Low chip in the low byte, high chip in the high byte.
+        /// The status word.
         /// </returns>
         public ushort ExecuteReadStatus()
         {
             Exec(Am2914Instruction.RDSTA);
 
-            // TODO: Check if pic_low should NOT report anything if the pic_high has an interrupt. (ie low=disabled)
-
-            ushort statusBus = (ushort)(pic_high.ReadStatusBus() << 8 | pic_low.ReadStatusBus());
-            return statusBus;
+            int status = pic_high.ReadStatusBus() | pic_low.ReadStatusBus();
+            if (pic_high.Output_GroupSignal) status |= 1 << 3;
+            if (pic_low.Output_GroupSignal) status |= 1 << 4;
+            return (ushort)status;
         }
 
 
@@ -310,55 +304,44 @@ namespace ND100MicroCpu.Core
         }
 
         /// <summary>
-        /// Executes PIC.ReadVector
-        /// Reads the Vector from the active Am2914. 
-        /// Sets bit 3 = Pin 21A.3 -> /GS (high 8 interrupts)
-        /// Sets bit 4 = Pin 23A.3 -> /GS (low 8 interrupts)
+        /// The word the chips put on the data bus in a Read Vector instruction. No flip-flop changes.
+        ///
+        /// Bits 0-2 are the vector of the chip that gives it. Bit 3 is Parallel Disable of the high chip, which is high when
+        /// the request is in the high group. So bits 0-3 are the number of the request, 0-15, and the micro code jumps with them.
+        /// The other bits are 0 (drawing CGA/IDBCTL of the ND-120).
         /// </summary>
         /// <returns>
         /// The vector word.
         /// </returns>
-        public ushort ExecuteReadVector()
+        public ushort ReadVectorWord()
         {
             PropagateSignals();
 
-            byte vector = 0;
+            int vector = pic_high.VectorPins | pic_low.VectorPins;
+            if (pic_high.Output_ParallelDisable) vector |= 1 << 3;
+            return (ushort)vector;
+        }
+
+        /// <summary>
+        /// Executes PIC.ReadVector: the vector word goes on the bus, and the clock edge moves the fence above it.
+        /// </summary>
+        /// <returns>
+        /// The vector word, see <see cref="ReadVectorWord"/>.
+        /// </returns>
+        public ushort ExecuteReadVector()
+        {
+            ushort vector = ReadVectorWord();
             Exec(Am2914Instruction.RDVC);
-            //hw.pic.LatchMaskBus(hw.pic.ReadVectorOutputPins());
 
-            // Exactly ONE group may claim the vector. The HIGH chip (pins 8-15: internal
-            // faults + BINT14/15) is the higher-priority group per the ND-100 schematic -
-            // its Ripple Disable output feeds the LOW chip's Interrupt Disable input - so
-            // ties resolve to the high chip. The microcode dispatches on these two bits
-            // (bit 3 = hi claim => internal-interrupt path, bit 4 = lo claim => device
-            // levels 10-13); reporting both asserted at once sent a lone RTC (pin 3)
-            // request down the EXT14/level-14 path and hung TRA IIC.
-            // Uses Output_VectorClaim (latched from each chip's live winning-request
-            // condition during RDVC), NOT Output_GroupSignal - the latter is the Lowest
-            // Group Enabled flip-flop whose GE-latch state ReadIRQ()'s cascade group
-            // gating depends on; see the matching comments in Am2914.ReadVector().
-            bool hiWins = pic_high.Output_VectorClaim == false; // active low
-            bool loWins = !hiWins && pic_low.Output_VectorClaim == false;
-
-            if (hiWins)
+            if (Logger.IsLogEnabled(Logger.LogLevel.Debug))
             {
-                vector = pic_high.VectorOutput;
-            }
-            else if (loWins)
-            {
-                vector = pic_low.VectorOutput;
+                Logger.Log(
+                    $"PIC RDVC vector={Utils.Int2Oct(vector)} " +
+                    $"detect={Utils.Int2Oct(pic_high.InterruptDetectRegister << 8 | pic_low.InterruptDetectRegister)} " +
+                    $"mask={Utils.Int2Oct(pic_high.MaskRegister << 8 | pic_low.MaskRegister)}",
+                    Logger.LogLevel.Debug);
             }
 
-            vector |= (byte)((hiWins ? 1 : 0) << 3);
-            vector |= (byte)((loWins ? 1 : 0) << 4);
-
-
-            Logger.Log(
-                $"PIC RDVC vector={Convert.ToString(vector, 2).PadLeft(5, '0')}b " +
-                $"(hiGS={(hiWins ? "asserted" : "-")} loGS={(loWins ? "asserted" : "-")}) " +
-                $"detect={Utils.Int2Oct(pic_high.InterruptDetectRegister << 8 | pic_low.InterruptDetectRegister)} " +
-                $"mask={Utils.Int2Oct(pic_high.MaskRegister << 8 | pic_low.MaskRegister)}",
-                Logger.LogLevel.Debug);
             VectorOutput = vector;
             return vector;
         }
@@ -378,20 +361,13 @@ namespace ND100MicroCpu.Core
 
             if (Logger.IsLogEnabled(Logger.LogLevel.Debug)) Logger.Log($"PIC LOSTS bits={Utils.Int2Oct(bits)} (status={bits & 0x7} hiGE={(bits >> 3) & 1} loGE={(bits >> 4) & 1})", Logger.LogLevel.Debug);
 
-            // GROUP GATING (2026-07-11): status word layout on the ND-100 is
-            //   bit4..3 = group select (01 = low group / pins 0-7, 10 = high group / pins 8-15)
-            //   bit2..0 = level within the selected group  (fence value = pin + 8)
-            // When the fence lies in the LOW group (bit 3 set -> high chip /GE inactive) the
-            // whole HIGH group is ABOVE the fence, so the high chip must accept ANY unmasked
-            // pending interrupt - its 3-bit status must not be (mis)used as a fence. Latch 0
-            // for that case. Example: TRA IIC scan fence 16 octal (=PF): a pending POW (pin 13,
-            // high chip level 5) must still assert /IRQ even though 5 < (16 octal & 7)=6.
-            bool highIsFenceGroup = (bits & 1 << 3) == 0; // /GE active LOW
-            pic_high.LatchStatusBus(highIsFenceGroup ? (byte)(bits & 0x7) : (byte)0);
-            pic_high.Input_GroupEnable = (bits & 1 << 3) != 0; // Active LOW
+            // Bits 0-2 go to both chips, bit 3 is Group Enable of the high chip and bit 4 of the low chip, both active low.
+            // So 10 octal is the lowest fence (low group, status 0), and 25 octal is pin 13: the high group, status 5.
+            pic_high.LatchStatusBus((byte)(bits & 0x7));
+            pic_high.Input_GroupEnable = (bits & 1 << 3) != 0;
 
             pic_low.LatchStatusBus((byte)(bits & 0x7));
-            pic_low.Input_GroupEnable = (bits & 1 << 4) != 0; // Active LOW (low chip is gated off in ReadIRQ() when inactive)
+            pic_low.Input_GroupEnable = (bits & 1 << 4) != 0;
 
             Exec(Am2914Instruction.LDSTA);
 
@@ -454,33 +430,27 @@ namespace ND100MicroCpu.Core
         /// <returns></returns>
         public void SIGNAL_EMINT(bool value)
         {
-            pic_high.Input_InterruptDisable = value;
+            _enableMasterInterrupt = value;
 
         }
 
         /// <summary>
-        /// Two Am2914 connected in cascade. Propagate the signals.
-        /// 
-        ///     MAYBE: Create events for the signal OUT change and hook the event handles out to signals in??
-        /// 
+        /// The level SIGNAL_EMINT has put on pin 6 of 21A. Active LOW
+        /// </summary>
+        bool _enableMasterInterrupt = true;
+
+        /// <summary>
+        /// Two Am2914 connected in cascade. Propagate the signals that do not depend on the instruction.
+        /// (Group Advance Send from 23A.15 to Group Advance Receive at 21A.4 does, see Exec.)
         /// </summary>
         internal void PropagateSignals()
         {
-            // Only two set of signals connecting the chips in the ND-100 CPU Schematics
-
-            // GAS(Group Advance Send) output from the "low" chip to the GAR(Group Advance Receive) input of the "high" chip
-            // Ripple Disable output from the "high" chip to the Interrupt Disable input of the "low" chip
-
+            // "Status Overflow of the highest priority group should be connected to the Interrupt Disable of the same group":
+            // after vector 15 nothing is higher, and no request comes before the fence is loaded again.
+            pic_high.Input_InterruptDisable = pic_high.Output_StatusOverflow && _enableMasterInterrupt;
 
             // Output from 21A (High) pin 7 (Ripple disable) is connected to 23A pin 6 (Interrupt disable)
             pic_low.Input_InterruptDisable = pic_high.Output_RippleDisable;
-
-            //Group Advanced Send / Receive
-            //23A.15-> 21A.4  => / GAS-> / GAR
-            // 21A.4 / GAR connected to GND.
-            // * „Signal out from(low) 23A.15 / GAS „Group Advance Send“ to(high)21A.4 „Group Advance Receive“
-            pic_high.Input_GroupAdvanceReceive = pic_low.Output_GroupAdvanceSend;
-
         }
 
 

@@ -8,6 +8,9 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 
 ### Fixed
 
+- The interrupt controller follows the gates of the Am2914 datasheet. The group flip-flop is loaded by Master Clear, Load
+  Status and Read Vector only, Read Vector moves the fence in both chips, Read Status gives back the word that was loaded,
+  and the vector word is the number of the request. A vector read took place twice in one micro word before.
 - ND-110 and ND-120: a stopped CPU goes through the STOP routine of the micro code, as the panel request of the stop
   flip-flop makes it do. The first `WAIT` after a master clear did not stop the program before.
 - ND-100 and ND-110: the automatic start and lock lines were read upside down in the console status register, so
