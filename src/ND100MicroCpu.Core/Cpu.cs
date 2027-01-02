@@ -192,6 +192,9 @@ namespace ND100MicroCpu.Core
             // here because it needs physical memory for DMA, which lives on the CPU. Inert
             // until devices are attached, so machines with nothing plugged in are unchanged.
             iobus = new ND100MicroCpu.Core.NDBus.NDBus(new ND100MicroCpu.Core.NDBus.MemoryDmaBus(memory, DmaOutOfRange));
+            memoryErrors = new ND100MicroCpu.Core.NDBus.MemoryErrorControl(onCpuBoard: cpuType == CPUType.ND120);
+            memory.ErrorControl = memoryErrors;
+            iobus.Attach(memoryErrors);
 
             Clear();
             if (IsNd100) InitializeNd100();
@@ -218,6 +221,8 @@ namespace ND100MicroCpu.Core
         {
 
             hw.cpu_regs.Clear();
+            memoryErrors.Clear();
+            hw.panel.MasterClear();
             hw.cpu_regs.STOP = true;
             hw.alu.Clear();
             hw.RF.Clear();
@@ -234,6 +239,7 @@ namespace ND100MicroCpu.Core
             hw.mac.FETCH = false;
             _InterruptDetected = false;
             hw.ClearPanelInterrupt();
+            _stopRequest = false;
             for (int i = 0; i <= 0x0F; i++) hw.ClearTrapVector(i);
 
             this.Clear();
@@ -378,11 +384,14 @@ namespace ND100MicroCpu.Core
         /// Starts a stopped CPU at the next instruction, for a debugger that steps it. Does nothing when it runs.
         /// </summary>
         /// <remarks>
-        /// A stopped ND-100 has no instruction waiting, so the instruction is fetched here.
+        /// A stopped ND-100 has no instruction waiting, so the instruction is fetched here. A stopped ND-110 or ND-120 is
+        /// somewhere in its STOP or operator routine, where P is not the address of the next instruction; the routine
+        /// is run to its end first.
         /// </remarks>
         public void StartIfStopped()
         {
             if (!hw.cpu_regs.STOP) return;
+            for (int i = 0; !IsNd100 && !AtInstructionStart && i < 100000; i++) TickCpu();
             if (IsNd100) FetchInstructionAt(NextInstructionAddress);
             else hw.cpu_regs.STOP = false;
         }
@@ -485,6 +494,9 @@ namespace ND100MicroCpu.Core
 
         // Of this CPU alone: the master clear test in TickCpu goes wrong when another CPU changes it.
         private int lastAddress;
+
+        // The panel trap that is being taken comes from the stop flip-flop.
+        private bool _stopRequest;
 
 
         #region PUBLIC API FOR CPU
@@ -737,6 +749,17 @@ namespace ND100MicroCpu.Core
                                 }
                             }
                         }
+                    }
+                    else
+                    {
+                        // The stop flip-flop is itself a panel request, the one with the lowest priority (gates of the
+                        // ND-120 decoder gate array, sheet DECODE_DGA_POW): a stopped CPU goes through the STOP
+                        // routine (vector 3760) again and again. The first time after a master clear that routine
+                        // also decides whether the machine starts by itself.
+                        _stopRequest = true;
+                        hw.mac.FETCH = false;
+                        CompensateVectorPDecrement();
+                        hw.mic.LatchMap(0x0E);
                     }
                 }
             }
@@ -3536,7 +3559,8 @@ h, for your emulator! You need to know exactly which microcode bits to read to r
                     hw.idb.Latch(ald_val);
                     break;
                 case IDBSource.PANEL:
-                    hw.idb.Latch((ushort)hw.panel.InterruptVector); //TODO: Read vector from panel
+                    hw.idb.Latch((ushort)(_stopRequest ? PanelVector.STOP : hw.panel.InterruptVector)); //TODO: Read vector from panel
+                    _stopRequest = false;
                     break;
                 case IDBSource.RCS:
                     hw.idb.Latch(hw.cpu_regs.ControlStoreAddress); // TODO, Need offset int control store ?? See Command 36,1 RWCS

@@ -96,7 +96,7 @@ namespace ND100MicroCpu.Core.Tests.NDBusTests
             Quiet();
             CPU cpu = new CPU(null, CPUType.ND110);
             Assert.That(cpu.iobus, Is.Not.Null, "CPU must construct an I/O bus");
-            Assert.That(cpu.iobus.DeviceCount, Is.EqualTo(0), "a fresh bus has no devices");
+            Assert.That(cpu.iobus.DeviceCount, Is.EqualTo(1), "a fresh bus has the memory with its error register, and no devices");
 
             bool claimed = cpu.iobus.Iox(FakeDmaDevice.Base, isWrite: false, writeData: 0, out ushort _);
             Assert.That(claimed, Is.False, "no device => IOX unclaimed (caller raises IOX error)");

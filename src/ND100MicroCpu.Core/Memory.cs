@@ -347,7 +347,27 @@ namespace ND100MicroCpu.Core
             if (Logger.IsLogEnabled(Logger.LogLevel.Machine))
                 Logger.Log($"MEM WRITE A:{Utils.Int2Oct((int)address)} V:{Utils.Int2Oct(value)}", Logger.LogLevel.Machine);
             ram[address] = value;
+            ErrorControl?.Placed(address);
         }
+
+        /// <summary>
+        /// The error check of the memory. It has the check bits of every word.
+        /// </summary>
+        internal NDBus.MemoryErrorControl? ErrorControl { get; set; }
+
+        /// <summary>
+        /// True when an address of the CPU reaches the memory, and not the page tables or nothing at all.
+        /// </summary>
+        /// <param name="address">
+        /// The word address.
+        /// </param>
+        /// <param name="privileged">
+        /// As for <see cref="ReadPhysicalMemory(uint, bool)"/>.
+        /// </param>
+        /// <returns>
+        /// True for memory.
+        /// </returns>
+        internal bool IsOnCard(uint address, bool privileged) => address < MemorySize && !IsAddressShadowMemory(address, privileged);
 
         /// <summary>
         /// The physical address of the examine and deposit requests: the 64K segment register (loaded by
@@ -375,7 +395,7 @@ namespace ND100MicroCpu.Core
             if (address >= MemorySize) return 0;
             ushort value = ram[address];
             if (TraceMemoryEnabled) MemoryTrace.Add(new MemoryTraceEntry { Address = address, Value = value, IsWrite = false });
-            return value;
+            return cpu.DmaRead(address, value);
         }
 
         /// <summary>
@@ -392,6 +412,7 @@ namespace ND100MicroCpu.Core
             if (address >= MemorySize) return;
             if (TraceMemoryEnabled) MemoryTrace.Add(new MemoryTraceEntry { Address = address, Value = value, IsWrite = true });
             ram[address] = value;
+            cpu.DmaWritten(address, value);
         }
 
         /// <summary>

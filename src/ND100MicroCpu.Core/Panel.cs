@@ -58,7 +58,17 @@ namespace ND100MicroCpu.Core
         /// <summary>
         /// The panel status word, as the micro code reads it with the panel status command.
         /// </summary>
-        public ushort EPANS { get; internal set; }
+        /// <remarks>
+        /// Bit 14 (the command buffer has room) is always 1: this panel takes a command the moment its last byte
+        /// arrives, so the buffer never fills.
+        /// </remarks>
+        public ushort EPANS => (ushort)((_present ? PAN_PRES : 0) | PAN_FULL | _answer);
+
+        // Bit 15 as the clock routine of the micro code sees it, see TriggerRTC.
+        private bool _present;
+
+        // Bits 0-13: what the panel answered to the last command (read bit, ready bit, command, data).
+        private ushort _answer;
 
         string textBuffer = "";
 
@@ -72,8 +82,12 @@ namespace ND100MicroCpu.Core
         /// </summary>
         public int PAN_READ_RESPONSE1 => PAN_READ_RESPONSE;
 
-        int panc_command = 0;
-        int fifoCnt = 0;
+        // The command being received: its bytes, and how many have arrived.
+        private readonly byte[] _command = new byte[6];
+        private int _commandBytes;
+
+        // The calendar counts seconds on the same oscillator as the 20 ms clock.
+        private int _secondTicks;
 
         /// <summary>
         /// Set to true if the display is to rotate text, 4 characters at a time on the display
@@ -171,7 +185,6 @@ namespace ND100MicroCpu.Core
         /// </summary>
         public Panel()
         {
-            EPANS = 0;
             rtc = new RealTimeClock();
 
             rtc.OnRtcInterruptEvent += Rtc_OnRtcInterruptEvent;
@@ -198,9 +211,9 @@ namespace ND100MicroCpu.Core
             // _isStopped was considered, so the running-with-console-at-OPCOM state never
             // saw its input (INSTRUCTION-VERIFY's OPCOM command appeared hung).
             if (_isStopped || _consoleAtOpcom)
-                EPANS = 0; // clear bit 15 - MS20 routine will call OPCOM
+                _present = false; // clear bit 15 - MS20 routine will call OPCOM
             else
-                EPANS = PAN_PRES; // set bit 15 - MS20 routine will NOT call OPCOM routine
+                _present = true; // set bit 15 - MS20 routine will NOT call OPCOM routine
 
             if (OnPanelInterruptEvent != null)
                 OnPanelInterruptEvent();
@@ -280,20 +293,45 @@ namespace ND100MicroCpu.Core
         }
 
 
-        internal void LoadFifo(byte command)
-        {
-            if (fifoCnt == 0)
-            {
-                fifoCnt++;
+        /// <summary>
+        /// The number of bytes that follow each display command (command byte 010-017 octal). Read from the program of
+        /// the ND-120 panel processor (MC68705U3) and from the micro code that sends them.
+        /// </summary>
+        private static readonly byte[] DisplayCommandData =
+        [
+            5, // 010 memory examine: address bits 16-23, 0-7, 8-15, data 0-7, 8-15
+            4, // 011 register examine: two words
+            2, // 012 active levels
+            3, // 013 one 24-bit number
+            1, // 014 one of the fixed labels
+            1, // 015 examine mode
+            4, // 016 label of four characters
+            2, // 017 display format
+        ];
 
-                panc_command = command;
-            }
-            else
-            {
-                panc_command |= command << 8;
-                ProcessTerminalPanc(panc_command);
-                fifoCnt = 0;
-            }
+        /// <summary>
+        /// Takes one byte from the micro code command COMM,LDPANC. Display commands have bit 3 set and a fixed number
+        /// of data bytes; the commands of a program (TRR PANC) are two bytes.
+        /// </summary>
+        internal void LoadFifo(byte value)
+        {
+            _command[_commandBytes++] = value;
+            bool display = (_command[0] & 0x08) != 0;
+            int length = 1 + (display ? DisplayCommandData[_command[0] & 0x07] : 1);
+            if (_commandBytes < length) return;
+
+            _commandBytes = 0;
+            // Display commands only change the picture on the panel, and there is no answer to them.
+            if (!display) ProcessTerminalPanc((_command[0] << 8) | _command[1]);
+        }
+
+        /// <summary>
+        /// Master clear empties the command buffer. The calendar runs on.
+        /// </summary>
+        internal void MasterClear()
+        {
+            _commandBytes = 0;
+            _answer = 0;
         }
 
         internal void ProcessTerminalPanc(int PANC)
@@ -308,29 +346,14 @@ namespace ND100MicroCpu.Core
 
             Utils.Log($"Processing terminal PANC. PANC= {cmd} IsRead={isReadRequest} WPAN={WPAN}", true);
 
-            ushort okResp = 0;
-
-            byte bcmd = (byte)cmd;
-            bcmd = (byte)(bcmd & 0b111); // make sure its just 3 bits
-
-            // Calculate response
-            if (isReadRequest)
-            {
-                okResp = (ushort)(PAN_READ_RESPONSE | (bcmd << 8));
-            }
-            else
-            {
-                okResp = (ushort)(PAN_WRITE_RESPONSE | (bcmd << 8));
-            }
-
+            // A command that reads nothing gets its own data byte back.
+            if (!isReadRequest) RPAN = WPAN;
 
             switch (cmd)
             {
                 case PFUNC.Illegal:
-                    EPANS = okResp;
                     break;
                 case PFUNC.FutureExtension:
-                    EPANS = okResp;
                     break;
                 case PFUNC.MessageAppend:
                     if (isReadRequest)
@@ -354,7 +377,6 @@ namespace ND100MicroCpu.Core
                             }
                         }
                     }
-                    EPANS = okResp;
                     break;
 
                 case PFUNC.MessageControl:
@@ -383,66 +405,49 @@ namespace ND100MicroCpu.Core
                             break;
                     }
 
-                    EPANS = okResp;
                     break;
 
+                // The four calendar bytes. Reading the low seconds takes a copy of the running calendar, and the other
+                // three reads give the rest of that copy; writing the high days sets the calendar to the four bytes.
                 case PFUNC.UpdateLowSeconds:
-
                     if (isReadRequest)
                     {
+                        _cpRegs.Sample();
                         RPAN = (ushort)(_cpRegs.Seconds & 0xFF);
-                        EPANS = (ushort)(okResp | RPAN);
                     }
                     else
                     {
-                        _cpRegs.Seconds = (ushort)((_cpRegs.Seconds & 0xff00) | WPAN);
-                        EPANS = okResp;
+                        _cpRegs.Seconds = (ushort)((_cpRegs.Seconds & 0xFF00) | WPAN);
                     }
 
                     break;
                 case PFUNC.UpdateHighSeconds:
-                    if (isReadRequest)
-                    {
-                        RPAN = (ushort)((_cpRegs.Seconds >> 8) & 0xFF);
-                        EPANS = (ushort)(okResp | RPAN);
-                    }
-                    else
-                    {
-                        _cpRegs.Seconds = (ushort)((_cpRegs.Seconds & 0x00ff) | (WPAN << 8));
-                        EPANS = okResp;
-                    }
+                    if (isReadRequest) RPAN = (ushort)(_cpRegs.Seconds >> 8);
+                    else _cpRegs.Seconds = (ushort)((_cpRegs.Seconds & 0x00FF) | (WPAN << 8));
                     break;
                 case PFUNC.UpdateLowDays:
-                    if (isReadRequest)
-                    {
-                        RPAN = (ushort)(_cpRegs.Days & 0x00ff);
-                        EPANS = (ushort)(okResp | RPAN);
-                    }
-                    else
-                    {
-                        _cpRegs.Days &= 0xFF00;
-                        _cpRegs.Days |= WPAN;
-                        EPANS = okResp;
-                    }
-
+                    if (isReadRequest) RPAN = (ushort)(_cpRegs.Days & 0xFF);
+                    else _cpRegs.Days = (ushort)((_cpRegs.Days & 0xFF00) | WPAN);
                     break;
                 case PFUNC.UpdateHighDays:
                     if (isReadRequest)
                     {
-                        RPAN = (ushort)(_cpRegs.Days >> 8 & 0x00ff);
-                        EPANS = (ushort)(okResp | RPAN);
+                        RPAN = (ushort)(_cpRegs.Days >> 8);
                     }
                     else
                     {
-                        _cpRegs.Days &= 0x00ff;
-                        _cpRegs.Days |= (ushort)(WPAN << 8);
-                        EPANS = okResp;
+                        _cpRegs.Days = (ushort)((_cpRegs.Days & 0x00FF) | (WPAN << 8));
+                        _cpRegs.Load();
+                        _secondTicks = 0;
                     }
+
                     break;
                 default:
 
                     break;
             }
+
+            _answer = (ushort)((isReadRequest ? PAN_READ : 0) | PAN_RDY | ((int)cmd << 8) | RPAN);
 
             Utils.Log($"Processing terminal PANC. Command = {cmd} Result={Utils.Int2Oct(EPANS)}", true);
         }
@@ -453,7 +458,7 @@ namespace ND100MicroCpu.Core
         /// </summary>
         internal void ResetPanelStatusReadBit()
         {
-            EPANS = (ushort)(EPANS & ~(1 << 12));
+            _answer = (ushort)(_answer & ~PAN_RDY);
         }
 
         /// <summary>
@@ -463,19 +468,72 @@ namespace ND100MicroCpu.Core
         {
             _isStopped = isStopped;
             rtc.Tick();
+
+            if (++_secondTicks >= RealTimeClock.TicksPerSecond)
+            {
+                _secondTicks = 0;
+                _cpRegs.CountSecond();
+            }
         }
 
 
     }
 
+    /// <summary>
+    /// The calendar of the panel: seconds since midnight or noon, and days counted in halves (the second counter starts
+    /// again every 12 hours) from 1 January 1979. ND-06.015.02 section 9.4.3.2.
+    /// </summary>
     class ControlPanelRegs
     {
+        private const ushort SecondsPerHalfDay = 12 * 60 * 60;
+
+        private ushort _runningSeconds;
+        private ushort _runningDays;
+
         public ControlPanelRegs()
         {
-            Seconds = 0x7c9c; // (ushort)DateTime.Now.Second;
-            Days = 0x1a00; // (ushort)DateTime.Now.DayOfYear;
+            // The same date at every start, so that a run can be repeated.
+            Seconds = 0x7c9c;
+            Days = 0x1a00;
+            Load();
         }
+
+        /// <summary>
+        /// The seconds as they pass to and from the program.
+        /// </summary>
         public ushort Seconds { get; set; }
+
+        /// <summary>
+        /// The half days as they pass to and from the program.
+        /// </summary>
         public ushort Days { get; set; }
+
+        /// <summary>
+        /// Takes a copy of the running calendar for the program to read.
+        /// </summary>
+        public void Sample()
+        {
+            Seconds = _runningSeconds;
+            Days = _runningDays;
+        }
+
+        /// <summary>
+        /// Sets the running calendar to what the program has written.
+        /// </summary>
+        public void Load()
+        {
+            _runningSeconds = Seconds;
+            _runningDays = Days;
+        }
+
+        /// <summary>
+        /// One second has gone.
+        /// </summary>
+        public void CountSecond()
+        {
+            if (++_runningSeconds < SecondsPerHalfDay) return;
+            _runningSeconds = 0;
+            _runningDays++;
+        }
     }
 }

@@ -329,26 +329,28 @@ namespace ND100MicroCpu.Core
                 reg = reg.SetBIT(STATUS_CONSOLE_n);
             }
 
+            // The lines themselves, 1 = not active, as on the ND-120: the micro code of both starts from the ALD after
+            // a master clear when bit 13 is 0 (RASK 002136, DELILAH 002206).
             if (LOCK_n)
-            {
-                //reg = (ushort)(reg & ~(1 << 12));
-                reg = reg.ClearBIT(STATUS_LOCK_n);
-            }
-            else
             {
                 //reg |= 1 << 12;
                 reg = reg.SetBIT(STATUS_LOCK_n);
             }
+            else
+            {
+                //reg = (ushort)(reg & ~(1 << 12));
+                reg = reg.ClearBIT(STATUS_LOCK_n);
+            }
 
             if (EAUTO_n)
             {
-                //reg = (ushort)(reg & ~(1 << 13));
-                reg = reg.ClearBIT(STATUS_EAUTO_n);
+                //reg |= 1 << 13;
+                reg = reg.SetBIT(STATUS_EAUTO_n);
             }
             else
             {
-                //reg |= 1 << 13;
-                reg = reg.SetBIT(STATUS_EAUTO_n);
+                //reg = (ushort)(reg & ~(1 << 13));
+                reg = reg.ClearBIT(STATUS_EAUTO_n);
             }
 
             if (TRANSMIT_BUFFER_EMPTY)

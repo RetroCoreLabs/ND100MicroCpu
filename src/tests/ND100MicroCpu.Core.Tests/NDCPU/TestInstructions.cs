@@ -1299,12 +1299,7 @@ ALU.W: R:2 V:000101 - ALU.R: R:2 V:000101 - ALU.R: R:3 V:175456 -
             // Copy PANS value to A
 
             ushort regs_A = 0;
-            ushort expected_value = 1 << 14; // Bit 14 = Panel present
-
-            //TODO: Write to PANS a known value first with TRR MIPANS
-
-            // until that is done, expect 0 on the TRA
-            expected_value = 0;
+            ushort expected_value = 1 << 14; // Bit 14 = room for a command; the rest of PANS is in TestPanel
 
 
 
@@ -1781,6 +1776,7 @@ ALU.W: R:2 V:000101 - ALU.R: R:2 V:000101 - ALU.R: R:3 V:175456 -
             ushort expected_value = 0xBEEF;
 
             cpu.hw.cpu_regs.PES = expected_value;
+            cpu.hw.cpu_regs.MemoryErrorLocked = true; // without an error the register follows the bus
 
             // Setup memory
             ushort P = (ushort)Utils.Oct2Int("100");
@@ -1873,7 +1869,10 @@ ALU.W: R:2 V:000101 - ALU.R: R:2 V:000101 - ALU.R: R:3 V:175456 -
             // Copy PEA value to A 
 
             ushort regs_A = 0xDEAD;
-            ushort expected_value = 0;
+            ushort expected_value = 0xBEEF;
+
+            cpu.hw.cpu_regs.PEA = expected_value;
+            cpu.hw.cpu_regs.MemoryErrorLocked = true; // without an error the register follows the bus
 
             //TODO: Write to ALD a known value first ?
             //cpu.RF1.Write(15, 11, expected_value);

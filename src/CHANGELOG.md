@@ -8,6 +8,13 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 
 ### Fixed
 
+- ND-110 and ND-120: a stopped CPU goes through the STOP routine of the micro code, as the panel request of the stop
+  flip-flop makes it do. The first `WAIT` after a master clear did not stop the program before.
+- ND-100 and ND-110: the automatic start and lock lines were read upside down in the console status register, so
+  the RESTART button started from the load switch.
+- ND-110 and ND-120: the panel takes commands of every length, says that it has room for a command, and keeps its
+  answer over a clock tick. The calendar runs, and reading it gives one moment in time. TPE no longer says "The
+  clock is not updated".
 - ND-110 and ND-120: page faults, protect violations, the "page used" and "written in page" traps and the ring-down trap
   now work as in the trap circuit of the ND-120 gate array, and the micro code does the rest. Instructions are fetched
   through the page tables. `MOVEW` between page tables works, and ND's test program PAGING passes all its tests.
@@ -32,6 +39,9 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 
 ### Added
 
+- The error correction register of the memory (`TRR ECCR`) with simulated errors, correction of one wrong bit on the
+  cards of the ND-100 and ND-110, the parity bits of the ND-120, and the parity error interrupt with PEA and PES. ND's
+  test program INSTRUCTION now runs to its end on all four CPUs.
 - Floppies. The card with DMA reads and writes floppy images and starts them with `1560$` or `21560&`. The
   older card without DMA has its start program in a PROM and starts the first versions of FLO-MON.
 - The floppy page of the web emulator: search the Norsk Data software archive, put a floppy in unit 0 or 1 of the controller,

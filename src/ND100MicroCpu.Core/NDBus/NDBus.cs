@@ -23,7 +23,7 @@ namespace ND100MicroCpu.Core.NDBus
     ///       find the identification code of the device interrupting at a given level.
     ///
     /// Devices reach main memory for DMA through the <see cref="ISystemBus"/> the bus was
-    /// constructed with. With no devices attached the bus is inert: Iox always returns
+    /// constructed with. The CPU attaches the memory itself, for its error register. With no devices the bus is inert: Iox always returns
     /// false (caller raises the normal IOX-error), Clock is a no-op, and no interrupts are
     /// asserted - so an emulator with nothing plugged in behaves exactly as before.
     /// </summary>
@@ -62,7 +62,7 @@ namespace ND100MicroCpu.Core.NDBus
         /// </returns>
         public bool Detach(INDBusDevice device) => _devices.Remove(device);
 
-        /// <summary>Number of attached devices (0 = inert bus).</summary>
+        /// <summary>Number of attached devices (0 = inert bus); the error register of the memory counts as one.</summary>
         public int DeviceCount => _devices.Count;
 
         /// <summary>

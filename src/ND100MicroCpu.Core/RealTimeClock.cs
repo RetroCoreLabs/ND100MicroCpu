@@ -33,7 +33,13 @@ namespace ND100MicroCpu.Core
         //readonly int TICK_PR_20MS = 10550*7; // estimated 7 microcode instruction (on average) pr opcode.
 
         // used for MAC ticking
-        readonly int TICK_PR_20MS = 10550 * 4;
+        const int TICK_PR_20MS = 10550 * 4;
+
+        /// <summary>
+        /// The ticks in one second of emulated time.
+        /// </summary>
+        internal const int TicksPerSecond = TICK_PR_20MS * 50;
+
         bool rtcInterrupt = true;
         /// <summary>
         /// True while the clock interrupt is enabled (the IOX clock control word has set it).

@@ -60,7 +60,8 @@ instructions executed before that give an illegal instruction interrupt.
 ## What is not there
 
 - No display panel. The panel status register reads 0, and the micro code runs the operator
-  communication on the terminal.
+  communication on the terminal. TPE says so when it starts: "The clock is not updated (display panel wrong or
+  unexisting)".
 - No cache card. The cache status register says so.
 - The 3033S also existed with micro code for 32 bit floating point. It is not included.
 
@@ -78,6 +79,9 @@ Three more are worked out from the PROM contents, the micro code and the manual:
 - on the 3033S every control store address from 4000 octal up reaches the writable control store, by its
   low eight bits;
 - a page fault on a read is taken in the micro word that uses the data.
+
+The codes of the memory error check are those of ND-06.015.02 sections 5.7 and 5.8. Two details are not in that text: the
+test bits of `TRR ECCR` also act when a word is read, and PES shows the error code when the check is disabled.
 
 The micro code of the ND-100 passes its own self-test, all areas of INSTRUCTION-B that apply to the
 card, and the paging test program with them.

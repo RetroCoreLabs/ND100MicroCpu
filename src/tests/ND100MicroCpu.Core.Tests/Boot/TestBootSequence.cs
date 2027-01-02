@@ -163,6 +163,7 @@ namespace ND100MicroCpu.Core.Tests.Boot
             int entry = -1;
             int lcAtDispatch = -1;
             bool ms20Reached = false;
+            int stopEntries = 0;
             int maxCycles = TICK_PR_20MS + 20000;
 
             for (int i = 0; i < maxCycles; i++)
@@ -170,7 +171,9 @@ namespace ND100MicroCpu.Core.Tests.Boot
                 cpu.TickCpu();
                 ushort m = cpu.hw.mic.map;
 
-                if (entry < 0 && m >= PANVC && m <= PANVC + 7)
+                // Entry 0 is the stop flip-flop, which a stopped machine asks with all the time; the clock goes before it.
+                if (m == PANVC) stopEntries++;
+                if (entry < 0 && m > PANVC && m <= PANVC + 7)
                 {
                     entry = m - PANVC;
                     lcAtDispatch = cpu.hw.mic.loopCounter & 0x0F;
@@ -182,6 +185,7 @@ namespace ND100MicroCpu.Core.Tests.Boot
                 }
             }
 
+            Assert.That(stopEntries, Is.GreaterThan(1), $"{cpuType}: the stopped machine goes through the STOP routine again and again");
             Assert.That(entry, Is.EqualTo(1),
                 $"{cpuType}: the 20ms panel interrupt must dispatch through PANVC entry 1 (003761 -> MS20); " +
                 $"got entry {entry} (LC nibble at dispatch: {lcAtDispatch})");

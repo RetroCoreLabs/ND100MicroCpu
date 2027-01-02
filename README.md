@@ -129,9 +129,8 @@ rules the build enforces and what the test suite does.
 - **ND-100 without display panel and cache.** The operator communication runs on the terminal.
 - **ND-100 details taken from the ND-120.** No drawing of the ND-100 CPU card has been read; what that
   concerns is listed in [The ND-100 in this emulator](src/docs/ND100-Hardware.md).
-- **No error correction register.** The memory cards do not answer `TRR ECCR`, so it gives an IOX error, and memory
-  errors can not be simulated with it. The part "Internal interrupts" of ND's test program INSTRUCTION
-  does not finish on any of the four CPUs because of this.
+- **The panel does not ask for the operator routine by itself.** On an ND-110 or ND-120 the panel processor does that
+  about 195 times a second. Here the 20 ms clock does it, when the machine is stopped or the console belongs to the operator.
 - **Speed.** Every macro instruction costs tens of micro cycles, each fully modelled; the emulator
   is for understanding and checking, not for running SINTRAN at speed. An ND-100 at the operator
   prompt ran at about 140,000 micro instructions a second in the browser.
