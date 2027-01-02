@@ -199,13 +199,19 @@ namespace ND100MicroCpu.Core.Tests.NDBusTests
         [Explicit("needs a TPE diskette from the software archive, in the folder named by ND_FLOPPY_IMAGES")]
         [TestCase("LIST-FILE\r|File name|\r|All-file-names|\r|TPE>", 60)]
         [TestCase("INSTR\r|TPE>|SET-PARA,N,N,Y,N,Y\r|TPE>|RUN\r|=== End of run ===", 400)]
-        [TestCase("PAGING\r|TPE>|RUN\r|Test number(s)|\r|All-tests|\r|Test finished", 1500)]
+        // The ND-100/CX needs twice as long as the others: it tests the extended page tables too.
+        [TestCase("PAGING\r|TPE>|RUN\r|Test number(s)|\r|All-tests|\r|Test finished", 3000)]
+        [TestCase("PAGING\r|TPE>|RUN\r|Test number(s)|9\r|Run mode|\r|Test finished", 1500, TestName = "Run_Paging_Part09")]
+        [TestCase("PAGING\r|TPE>|RUN\r|Test number(s)|10\r|Run mode|\r|Test finished", 1500, TestName = "Run_Paging_Part10")]
+        [TestCase("PAGING\r|TPE>|RUN\r|Test number(s)|11\r|Run mode|\r|Test finished", 1500, TestName = "Run_Paging_Part11")]
+        [TestCase("FLOPPY-STREA\r|TPE>|SELECT-DEVICE\r|Device name|FLOPPY-DISC-1\r|Unit|1\r|TPE>|FUNCTION\r|FUNC>|RUN\r|FUNC>", 400, TestName = "Run_FloppyStreamer")]
         public void Run_TestProgram(string dialogue, int millionClocks)
         {
             CPUType type = Enum.Parse<CPUType>(Environment.GetEnvironmentVariable("ND_CPU") ?? nameof(CPUType.ND110));
             string[] files = Directory.GetFiles(Environment.GetEnvironmentVariable(ImageFolderVariable)!, "*.img*");
             PowerOn(type);
             _drives.Insert(0, ReadImage(files[0]));
+            _drives.Insert(1, new byte[77 * 2 * 8 * 1024]);
             PressLoad("1560$");
             Assert.That(RunUntilConsoleHas("TPE>", 30_000_000), Is.True, "the console says: " + _console);
 
@@ -226,6 +232,15 @@ namespace ND100MicroCpu.Core.Tests.NDBusTests
 
             Assert.That(_console.ToString(), Does.Not.Contain("***"), "the test program reports an error");
         }
+
+        /// <summary>
+        /// Types other commands to TPE: the environment variable ND_TPE_DIALOGUE holds what to type and what to wait for,
+        /// in turn, with "|" between and "\r" for the return key. Drive 1 has an empty diskette for the test to write on.
+        /// </summary>
+        [Test]
+        [Explicit("needs a TPE diskette in the folder named by ND_FLOPPY_IMAGES, and ND_TPE_DIALOGUE")]
+        public void Run_Dialogue() =>
+            Run_TestProgram(Environment.GetEnvironmentVariable("ND_TPE_DIALOGUE")!.Replace("\\r", "\r", StringComparison.Ordinal), 150);
 
         // FLO-MON, the older floppy monitor, asks with a "*".
         private bool EndsWithMonitorPrompt() => _console.ToString().TrimEnd().EndsWith('*');

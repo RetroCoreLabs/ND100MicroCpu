@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Numerics;
 
 namespace ND100MicroCpu.Core.NDBus
 {
@@ -159,7 +160,7 @@ namespace ND100MicroCpu.Core.NDBus
             if (idx < 0 || idx + BootBlockBytes > Z80RamSize)
                 return false;
 
-            byte[]? block = ReadBlockFromStorage(unit, 0, BootBlockBytes);
+            byte[]? block = ReadStartProgram(unit, 0, BootBlockBytes);
             if (block == null || block.Length < BootBlockBytes)
             {
                 return false;
@@ -237,14 +238,17 @@ namespace ND100MicroCpu.Core.NDBus
             }
         }
 
+        // ROM 0B1BH: sectors on a track for 128, 256 and 512 bytes in single density, and for 256, 512 and 1024 in double.
+        private static ReadOnlySpan<byte> TrackSectors => [26, 15, 8];
+
         /// <summary>
-        /// Sectors per track the way the firmware splits a logical sector (0B4BH-0B72H): 8 for the
-        /// ND 512- and 1024-byte formats (315392 and 1261568 byte images); 26 for the 128- and
-        /// 256-byte IBM formats is taken from the IBM 3740 layout, not from the ROM (inferred).
+        /// Sectors on a track, from the table the firmware uses (0A8DH-0AABH).
         /// </summary>
-        private static uint SectorsPerTrack(uint bytesPrSector)
+        private static uint SectorsPerTrack(int format)
         {
-            return bytesPrSector >= 512 ? 8u : 26u;
+            int size = BitOperations.Log2(BytesPerSector(format) / SmallestSector);
+            if ((format & FormatDoubleDensity) != 0) size--;
+            return TrackSectors[Math.Clamp(size, 0, TrackSectors.Length - 1)]; // the two illegal formats are out of range
         }
 
         /// <summary>
@@ -253,10 +257,11 @@ namespace ND100MicroCpu.Core.NDBus
         /// quotient is halved and the bit shifted out is the side. So
         /// logical = (track * sides + side) * spt + (sector - 1).
         /// </summary>
-        private static void LogicalToPhysical(uint logical, uint bytesPrSector, bool doubleSided,
+        private static void LogicalToPhysical(uint logical, int format,
                                               out byte track, out byte side, out byte sector)
         {
-            uint spt = SectorsPerTrack(bytesPrSector);
+            bool doubleSided = (format & FormatDoubleSided) != 0;
+            uint spt = SectorsPerTrack(format);
             uint q = logical / spt;
             sector = (byte)(logical % spt + 1);
             side = doubleSided ? (byte)(q & 1) : (byte)0;
@@ -266,13 +271,13 @@ namespace ND100MicroCpu.Core.NDBus
         /// <summary>First logical sector in [first, first + count) of this unit that carries a
         /// damage mark, or -1; error gets the mark's code. Marks are recorded for side 0 only
         /// (the side a test 16/17/18 write lands on is not modelled).</summary>
-        private int DamageFirst(byte unit, uint first, uint count, uint bytesPrSector, bool doubleSided,
+        private int DamageFirst(byte unit, uint first, uint count, int format,
                                 out ErrorCode error)
         {
             error = ErrorCode.TRANSFER_OK;
             for (uint logical = first; logical < first + count; logical++)
             {
-                LogicalToPhysical(logical, bytesPrSector, doubleSided, out byte track, out byte side, out byte sector);
+                LogicalToPhysical(logical, format, out byte track, out byte side, out byte sector);
                 if (side != 0)
                     continue;
                 for (int i = 0; i < MaxDamaged; i++)
@@ -291,11 +296,11 @@ namespace ND100MicroCpu.Core.NDBus
         /// <summary>Clear the marks of the sectors in [first, first + count) of this unit (a write
         /// rewrites the CRC). A whole-track mark is cleared when any sector of the track is
         /// written (simplification).</summary>
-        private void DamageClear(byte unit, uint first, uint count, uint bytesPrSector, bool doubleSided)
+        private void DamageClear(byte unit, uint first, uint count, int format)
         {
             for (uint logical = first; logical < first + count; logical++)
             {
-                LogicalToPhysical(logical, bytesPrSector, doubleSided, out byte track, out byte side, out byte sector);
+                LogicalToPhysical(logical, format, out byte track, out byte side, out byte sector);
                 if (side != 0)
                     continue;
                 for (int i = 0; i < MaxDamaged; i++)

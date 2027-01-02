@@ -23,6 +23,7 @@ namespace ND100MicroCpu.Core.Tests.NDBusTests
         private const int ClearAddress = 1 << 5;
         private const int SingleDensityBytes = 77 * 8 * 512;
         private const int SelectDrive0 = 0xC001;            // 140001 octal: format 3, drive 0
+        private const int TimeOutTime = 3_164_000;          // 1.5 seconds
         private const string ImageFolderVariable = "ND_FLOPPY_IMAGES";
         private const string TestProgramVariable = "ND_FLOPPY_FU";
 
@@ -201,6 +202,89 @@ namespace ND100MicroCpu.Core.Tests.NDBusTests
             _ => 0xE5E5
         };
 
+        // Formats the track under the head; each word is put in the buffer just before the card takes it.
+        private void FormatTrackWith(int sectorBytes, int sectors, byte filling)
+        {
+            int recordWords = 2 + (sectorBytes / 2);
+            Control(1 << 8);
+            for (int i = 0; i < recordWords * sectors; i++)
+            {
+                Control(ClearAddress);
+                int word = i % recordWords;
+                _card.Write(Base + 1, (ushort)(word == 0 ? 0 : word == 1 ? ((i / recordWords) + 1) << 8 : filling * 0x101));
+                Control(ClearAddress);
+                for (int clock = i == 0 ? 300 : 135; clock > 0; clock--) _card.Clock();
+            }
+
+            Assert.That(Status() & 0x0C, Is.EqualTo(1 << 3), "the track is written");
+            Assert.That(_card.Read(Base + 4), Is.Zero, "no error");
+        }
+
+        private byte FirstByteOfSector(int sector)
+        {
+            _card.Write(Base + 7, (ushort)(sector << 8));
+            Control(ClearAddress);
+            Command(1 << 12);
+            Assert.That(_card.Read(Base + 4), Is.Zero, "no error");
+            Control(ClearAddress);
+            return (byte)_card.Read(Base);
+        }
+
+        /// <summary>
+        /// A diskette with 512 bytes in a sector gets 256. Half way the tracks differ, as they do on a real diskette; the
+        /// image changes when the last track is written.
+        /// </summary>
+        [Test]
+        public void FormatTrack_WithAnotherSectorSize_MakesAnotherDiskette()
+        {
+            byte[] before = Diskette();
+            _drives.Insert(0, before);
+            _card.Write(Base + 5, 1 | (2 << 14)); // drive 0, 256 bytes in a sector
+            FormatTrackWith(256, 15, 1);
+            Assert.That(FirstByteOfSector(15), Is.EqualTo(1));
+            Assert.That(_drives.GetImage(0), Is.EqualTo(before));
+
+            for (int track = 1; track < 77; track++)
+            {
+                _card.Write(Base + 5, (1 << 15) | (1 << 8)); // one track inwards
+                Command(1 << 13);
+                FormatTrackWith(256, 15, (byte)(track + 1));
+            }
+
+            byte[] image = _drives.GetImage(0)!;
+            Assert.That(image, Has.Length.EqualTo(77 * 15 * 256));
+            for (int i = 0; i < image.Length; i++)
+                if (image[i] != (i / (15 * 256)) + 1) Assert.Fail("byte " + i + " is " + image[i]);
+            Assert.That(FirstByteOfSector(3), Is.EqualTo(77));
+        }
+
+        /// <summary>
+        /// Control word bit 6 starts the time-out (drawing of card 1111). It gives status bit 8 and an interrupt after
+        /// about 1.5 seconds, and not when a command ends before that.
+        /// </summary>
+        [Test]
+        public void TimeOut_Interrupts_UnlessACommandEndsFirst()
+        {
+            _drives.Insert(0, Diskette());
+            _card.Write(Base + 5, SelectDrive0);
+
+            Control(1 << 6);
+            for (int i = 1; i < TimeOutTime; i++) _card.Clock();
+            Assert.That(Status() & (1 << 8), Is.Zero);
+            _card.Clock();
+            Assert.That(Status() & (1 << 8), Is.Not.Zero);
+
+            Control((1 << 6) | (1 << 14));
+            Assert.That(Status() & (1 << 8), Is.Zero, "starts again");
+            for (int i = 0; i <= TimeOutTime; i++) _card.Clock();
+            Assert.That(Status() & (1 << 8), Is.Zero, "the command ended in time");
+
+            Control(1 << 6);
+            Control(1 << 4);
+            for (int i = 0; i <= TimeOutTime; i++) _card.Clock();
+            Assert.That(Status() & (1 << 8), Is.Zero, "device clear");
+        }
+
         [Test]
         public void Interrupt_ComesWhenTheCommandEnds_AndIdentTakesIt()
         {
@@ -333,6 +417,7 @@ namespace ND100MicroCpu.Core.Tests.NDBusTests
         /// <summary>
         /// Norsk Data's own test of this card, FLOPPY-FU-1986F, with a diskette of each format. The program numbers the
         /// formats the other way round than the control word: 0 is 512 bytes a sector, 1 is 256 and 2 is 128.
+        /// It does not format, so the diskette must have the format that is asked for.
         /// </summary>
         [TestCase('0', 77 * 8 * 512)]
         [TestCase('1', 77 * 15 * 256)]

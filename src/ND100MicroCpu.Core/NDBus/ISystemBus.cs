@@ -27,6 +27,17 @@ namespace ND100MicroCpu.Core.NDBus
 
         /// <summary>Write one 16-bit word to main memory at the given BYTE address.</summary>
         void WriteMemory16(uint byteAddress, ushort data);
+
+        /// <summary>
+        /// Whether memory answers on the bus at an address. A device sees a bus error when it does not.
+        /// </summary>
+        /// <param name="byteAddress">
+        /// The byte address; the word address is half of it.
+        /// </param>
+        /// <returns>
+        /// True when there is memory.
+        /// </returns>
+        bool HasMemory(uint byteAddress);
     }
 
     /// <summary>
@@ -86,5 +97,8 @@ namespace ND100MicroCpu.Core.NDBus
             if (address >= Memory.MemorySize) _noMemory?.Invoke(address);
             _memory.DmaWrite(address, data);
         }
+
+        /// <inheritdoc/>
+        public bool HasMemory(uint byteAddress) => (byteAddress >> 1) < Memory.MemorySize;
     }
 }

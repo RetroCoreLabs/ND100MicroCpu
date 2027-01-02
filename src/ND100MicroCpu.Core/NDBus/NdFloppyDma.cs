@@ -71,6 +71,7 @@ namespace ND100MicroCpu.Core.NDBus
         private readonly IFloppyMedia _media;
 
         private int _interruptBits;
+        private bool _busError;             // a DMA transfer since this was cleared got no answer
 
         // ---- Work that ends later ----
         private struct DelayedWork
@@ -157,6 +158,7 @@ namespace ND100MicroCpu.Core.NDBus
             z80StackPointer = 0;
             watchdogActive = false;
             lastControlWord = 0;
+            lastStatusBlock.AsSpan().Clear();
             _interruptBits = 0;
             StopByteLoad();
         }
@@ -172,6 +174,8 @@ namespace ND100MicroCpu.Core.NDBus
             if (unit < 0 || unit >= DriveCount) return;
             DamageClearUnit((byte)unit);
             deletedSectors[unit] = null;
+            formatGiven[unit] = FormatUnknown;
+            ownTracks.Clear(unit);
             if (unit == CurrentUnit && _loadStep == LoadStep.None) z80BootBlockStaged = false;
         }
 
@@ -461,8 +465,18 @@ namespace ND100MicroCpu.Core.NDBus
         // ---- memory and diskette ----
 
         // DMA: word address -> byte address = word << 1, matching the card.
-        private int DMARead(uint wordAddress) => _dma.ReadMemory16(wordAddress << 1);
-        private void DMAWrite(uint wordAddress, ushort data) => _dma.WriteMemory16(wordAddress << 1, data);
+        // No memory answers: the card sees a bus error (port 50H bit 0, ROM 05E0H).
+        private int DMARead(uint wordAddress)
+        {
+            if (!_dma.HasMemory(wordAddress << 1)) _busError = true;
+            return _dma.ReadMemory16(wordAddress << 1);
+        }
+
+        private void DMAWrite(uint wordAddress, ushort data)
+        {
+            if (!_dma.HasMemory(wordAddress << 1)) _busError = true;
+            _dma.WriteMemory16(wordAddress << 1, data);
+        }
 
         private bool IsDeviceAttached(byte unit) => _media.IsAttached(unit);
         private bool IsDeviceReadOnly(byte unit) => _media.IsReadOnly(unit);

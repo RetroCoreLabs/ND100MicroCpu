@@ -187,5 +187,14 @@ namespace ND100MicroCpu.Core.NDBus
             data.CopyTo(image, (int)position);
             _drives[unit].Modified = true;
         }
+
+        /// <inheritdoc/>
+        public void Format(int unit, byte[] image)
+        {
+            // The same diskette is still in the drive, so OnDisketteChanged is not raised.
+            if (!IsAttached(unit) || _drives[unit].ReadOnly) return;
+            _drives[unit].Image = (byte[])image.Clone();
+            _drives[unit].Modified = true;
+        }
     }
 }

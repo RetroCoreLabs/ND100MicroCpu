@@ -11,6 +11,16 @@ All notable changes to ND100MicroCpu are recorded here. The format follows
 - The interrupt controller follows the gates of the Am2914 datasheet. The group flip-flop is loaded by Master Clear, Load
   Status and Read Vector only, Read Vector moves the fence in both chips, Read Status gives back the word that was loaded,
   and the vector word is the number of the request. A vector read took place twice in one micro word before.
+- ND-100: the paging status tells a page fault from a ring violation (bit 14), as ND's test program PAGING expects.
+- The floppy card with DMA: formatting a diskette or a single track in any of the formats, error codes in the order the
+  card looks for them, the status of the last command in the extended status, bus errors for memory that is not there, and "drive
+  not ready" for the tape side, which has no drive. ND's test program FLOPPY-STREAM passes all its tests on all four CPUs.
+- The floppy card without DMA: the time-out after 1.5 seconds, and formatting with another sector size.
+- A track of a diskette can have another format than the rest. Such a track lives until the diskette is taken out; an image
+  that is saved holds the tracks in the format of the image only, or the whole diskette once every track has the new format.
+- The floppy page of the web emulator inserts the floppy named by `?disk=` also when the address changes while the page is open.
+- The reference traces in `docs/traces` are made again. The interrupt traces of the ND-120 show the IOX errors now, and the direct
+  `TRA IIC` trace has the interrupts enabled; it gave 0 for everything before.
 - ND-110 and ND-120: a stopped CPU goes through the STOP routine of the micro code, as the panel request of the stop
   flip-flop makes it do. The first `WAIT` after a master clear did not stop the program before.
 - ND-100 and ND-110: the automatic start and lock lines were read upside down in the console status register, so

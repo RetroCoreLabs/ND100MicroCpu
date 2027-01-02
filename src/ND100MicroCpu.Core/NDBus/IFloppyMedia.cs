@@ -33,6 +33,18 @@ namespace ND100MicroCpu.Core.NDBus
 
         /// <summary>Write bytes at <paramref name="position"/> (ignored for read-only media).</summary>
         void WriteBlock(int unit, long position, byte[] data);
+
+        /// <summary>
+        /// Gives the diskette other contents, maybe of another size. A card does this when a program has formatted the
+        /// whole diskette.
+        /// </summary>
+        /// <param name="unit">
+        /// The drive number.
+        /// </param>
+        /// <param name="image">
+        /// The data of all the sectors after the formatting.
+        /// </param>
+        void Format(int unit, byte[] image);
     }
 
     /// <summary>
@@ -43,7 +55,7 @@ namespace ND100MicroCpu.Core.NDBus
     /// </summary>
     public sealed class ByteArrayFloppyMedia : IFloppyMedia
     {
-        private readonly byte[] _image;
+        private byte[] _image;
         private readonly bool _readOnly;
 
         /// <summary>
@@ -140,6 +152,13 @@ namespace ND100MicroCpu.Core.NDBus
             {
                 _image[position + i] = data[i];
             }
+        }
+
+        /// <inheritdoc/>
+        public void Format(int unit, byte[] image)
+        {
+            if (unit != 0 || _image == null || _readOnly) return;
+            _image = image;
         }
     }
 }

@@ -261,8 +261,10 @@ namespace ND100MicroCpu.Core
 
             if (!writePermit && !readPermit && !fetchPermit)
             {
+                // A page without any permit bit refuses the access like a missing permit does, so bit 14 is set here too; it is
+                // 0 for a ring violation only (ND-06.015.02, PSR format). ND's test program PAGING looks at it in test 6.
                 fault = Nd100Fault.PageFault;
-                LockStatus(table, page, access, false);
+                LockStatus(table, page, access, true);
                 return address;
             }
 

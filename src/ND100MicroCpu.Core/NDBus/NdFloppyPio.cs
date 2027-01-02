@@ -39,6 +39,7 @@ namespace ND100MicroCpu.Core.NDBus
         private const int DeletedRecord = 1 << 5;
         private const int ReadWriteComplete = 1 << 6;
         private const int SeekComplete = 1 << 7;
+        private const int TimeOut = 1 << 8;
 
         // Status register 2 (section I.4.2.5).
         private const int DriveNotReady = 1 << 8;
@@ -52,6 +53,7 @@ namespace ND100MicroCpu.Core.NDBus
         private const int TestMode = 1 << 3;
         private const int DeviceClear = 1 << 4;
         private const int ClearBufferAddress = 1 << 5;
+        private const int StartTimeOut = 1 << 6;       // section II.3.1 and the drawing of card 1111
         private const int FormatTrack = 1 << 8;
         private const int WriteData = 1 << 9;
         private const int WriteDeletedData = 1 << 10;
@@ -71,6 +73,9 @@ namespace ND100MicroCpu.Core.NDBus
 
         /// <summary>Clocks for one word on the diskette: 16 bits at 250 000 bits a second, 64 microseconds.</summary>
         private const int WordTime = 135;
+
+        /// <summary>Clocks until the time-out: about 1.5 seconds (section I.4.2.3), 2.11 clocks a microsecond.</summary>
+        private const int TimeOutTime = 3_164_000;
 
         /// <summary>
         /// How many drives one card has.
@@ -138,6 +143,11 @@ namespace ND100MicroCpu.Core.NDBus
         private int _formatWord;
         private byte[] _formatRecord = [];
 
+        private int _timeOutClocks;      // left until the time-out; 0 when the counter is not running
+
+        // Tracks written with another sector size than the image has; the format number here is the sector size.
+        private readonly FloppyTracks _ownTracks = new FloppyTracks(DriveCount);
+
         /// <summary>
         /// Creates the card.
         /// </summary>
@@ -165,7 +175,7 @@ namespace ND100MicroCpu.Core.NDBus
         public event Action<int>? OnDriveUsed;
 
         /// <inheritdoc/>
-        public int InterruptBits => (_status & (InterruptEnabled | Ready)) == (InterruptEnabled | Ready) ? 1 << 11 : 0;
+        public int InterruptBits => (_status & InterruptEnabled) != 0 && (_status & (Ready | TimeOut)) != 0 ? 1 << 11 : 0;
 
         /// <summary>
         /// Master clear.
@@ -187,7 +197,9 @@ namespace ND100MicroCpu.Core.NDBus
         /// </param>
         public void DisketteChanged(int unit)
         {
-            if (unit >= 0 && unit < DriveCount) _deleted[unit] = null;
+            if (unit < 0 || unit >= DriveCount) return;
+            _deleted[unit] = null;
+            _ownTracks.Clear(unit);
         }
 
         /// <inheritdoc/>
@@ -286,6 +298,12 @@ namespace ND100MicroCpu.Core.NDBus
 
             if ((control & DeviceClear) != 0) ClearDevice();
             if ((control & ClearBufferAddress) != 0) ClearAddress();
+            if ((control & StartTimeOut) != 0)
+            {
+                // The counter begins again from 0, and its output with it (1111: 4D into 2E, 2D and 4C).
+                _status &= ~TimeOut;
+                _timeOutClocks = TimeOutTime;
+            }
 
             if ((control & Autoload) != 0)
             {
@@ -312,6 +330,7 @@ namespace ND100MicroCpu.Core.NDBus
             StopCommand();
             _drive = -1;
             _sense = 0;
+            StopTimeOut();
             ClearAddress();
         }
 
@@ -330,12 +349,23 @@ namespace ND100MicroCpu.Core.NDBus
             _status |= Ready;
         }
 
+        // The interrupt of the formatter, or a reset, ends the watch over a command (1111: 4D into the clear of 4C).
+        private void StopTimeOut()
+        {
+            _timeOutClocks = 0;
+            _status &= ~TimeOut;
+        }
+
         private void SelectDrive(int data)
         {
             _drive = (data & (1 << 11)) != 0 ? -1 : (data >> 8) & 7;
             SelectFormat(data >> 14);
             // The formatter answers within 2 microseconds when the drive is not ready (section II.7.3).
-            if (_drive >= 0 && !IsReady(_drive)) _sense |= DriveNotReady;
+            if (_drive >= 0 && !IsReady(_drive))
+            {
+                _sense |= DriveNotReady;
+                StopTimeOut();
+            }
         }
 
         private void SelectFormat(int format)
@@ -349,8 +379,14 @@ namespace ND100MicroCpu.Core.NDBus
 
         private bool IsReady(int drive) => drive >= 0 && drive < DriveCount && _media.IsAttached(drive);
 
-        // The sector size the diskette was written with, or 0 for double density, which this card cannot read.
+        // The sector size the track under the head was written with, or 0 for double density, which this card cannot read.
         private int SectorBytesOnDiskette()
+        {
+            int own = _ownTracks.FormatOf(_drive, _track, 0);
+            return own != FloppyTracks.InImage ? own : SectorBytesOfImage();
+        }
+
+        private int SectorBytesOfImage()
         {
             long length = _media.Length(_drive);
             if (length > 77 * 26 * 256) return 0;
@@ -382,6 +418,7 @@ namespace ND100MicroCpu.Core.NDBus
         /// <inheritdoc/>
         public void Clock()
         {
+            if (_timeOutClocks != 0 && --_timeOutClocks == 0) _status |= TimeOut;
             if (_clocksLeft == 0 || --_clocksLeft > 0) return;
 
             int done = RunCommand();
@@ -389,6 +426,7 @@ namespace ND100MicroCpu.Core.NDBus
             _command = 0;
             _status &= ~Busy;
             _status |= Ready | (_sense == 0 ? done : 0);
+            StopTimeOut();
         }
 
         // Returns the status bit of the command.
@@ -429,8 +467,8 @@ namespace ND100MicroCpu.Core.NDBus
                     return ReadWriteComplete;
 
                 default:
-                    // Two commands at once: what the formatter does is not defined, but it ends in a unit check
-                    // (section II.1.2.4). The manual does not say with which error.
+                    // Two commands at once: the manual calls what the formatter does then "indeterminate" and promises
+                    // only a unit check (section II.1.2.4), so any error bit is as right as this one.
                     _sense |= SectorMissing;
                     return 0;
             }
@@ -462,7 +500,9 @@ namespace ND100MicroCpu.Core.NDBus
         private void ReadSector()
         {
             if (!FindSector(out int sectorBytes)) return;
-            byte[]? data = _media.ReadBlock(_drive, SectorPosition(_sector, sectorBytes), sectorBytes);
+            byte[]? data = _ownTracks.FormatOf(_drive, _track, 0) != FloppyTracks.InImage
+                ? _ownTracks.DataOf(_drive, _track, 0).Slice((_sector - 1) * sectorBytes, sectorBytes).ToArray()
+                : _media.ReadBlock(_drive, SectorPosition(_sector, sectorBytes), sectorBytes);
             if (data == null)
             {
                 _sense |= SectorMissing;
@@ -517,7 +557,7 @@ namespace ND100MicroCpu.Core.NDBus
             }
 
             OnDriveUsed?.Invoke(_drive);
-            _media.WriteBlock(_drive, SectorPosition(_sector, sectorBytes), data);
+            StoreSector(_sector, data);
             DeletedMark(_sector) = deleted;
             AfterSector();
         }
@@ -549,12 +589,7 @@ namespace ND100MicroCpu.Core.NDBus
                 return;
             }
 
-            if (SectorBytesOnDiskette() != _sectorBytes)
-            {
-                // The image keeps the size it has: a diskette cannot be given another format here.
-                _sense |= SectorMissing;
-                return;
-            }
+            if (_formatWord == 0) BeginTrack();
 
             int recordBytes = IdBytes + _sectorBytes;
             int at = (_formatWord * 2) % recordBytes;
@@ -570,12 +605,36 @@ namespace ND100MicroCpu.Core.NDBus
                 if (sector >= 1 && sector <= _sectorsOnTrack)
                 {
                     OnDriveUsed?.Invoke(_drive);
-                    _media.WriteBlock(_drive, SectorPosition(sector, _sectorBytes), _formatRecord[IdBytes..]);
+                    StoreSector(sector, _formatRecord[IdBytes..]);
                     DeletedMark(sector) = false;
                 }
             }
 
             if (_formatWord * 2 < recordBytes * _sectorsOnTrack) _clocksLeft = WordTime;
+            else FinishDiskette();
+        }
+
+        // The track gets the sector size of the command, whatever the rest of the diskette has.
+        private void BeginTrack()
+        {
+            if (SectorBytesOfImage() == _sectorBytes) _ownTracks.Remove(_drive, _track, 0);
+            else _ownTracks.Put(_drive, _track, 0, _sectorBytes, new byte[_sectorsOnTrack * _sectorBytes]);
+        }
+
+        private void StoreSector(int sector, byte[] data)
+        {
+            if (_ownTracks.FormatOf(_drive, _track, 0) != FloppyTracks.InImage)
+                data.CopyTo(_ownTracks.DataOf(_drive, _track, 0)[((sector - 1) * data.Length)..]);
+            else _media.WriteBlock(_drive, SectorPosition(sector, data.Length), data);
+        }
+
+        // When the last track has the new sector size the diskette can be an image again.
+        private void FinishDiskette()
+        {
+            byte[]? image = _ownTracks.WholeDiskette(_drive, _sectorBytes, Tracks, 1);
+            if (image == null) return;
+            _ownTracks.Clear(_drive);
+            _media.Format(_drive, image);
         }
 
         #endregion Commands

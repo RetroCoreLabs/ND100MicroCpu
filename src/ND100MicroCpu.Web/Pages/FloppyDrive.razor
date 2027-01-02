@@ -190,10 +190,16 @@
     private bool _working;
 
     /// <summary>
-    /// A floppy to insert when the page opens: its number in the archive or the MD5 sum of its image.
+    /// A floppy to insert when the page opens, or when the address changes while it is open: its number in the archive
+    /// or the MD5 sum of its image.
     /// </summary>
     [Parameter, SupplyParameterFromQuery(Name = "disk")]
     public string? WantedDisk { get; set; }
+
+    private string? _wantedDone;   // the last one that was looked for
+    private bool _canInsertWanted; // the archive is there, and no other one is being inserted
+
+    protected override Task OnParametersSetAsync() => InsertWantedAsync();
 
     protected override void OnInitialized() => appService.OnMachineBatch += Refresh;
 
@@ -215,8 +221,23 @@
 
         await ListDriveAsync(_drive);
         await LoadRowsAsync(0);
-        if (!string.IsNullOrEmpty(WantedDisk) && _archiveError is null) await InsertWantedAsync(WantedDisk);
+        _canInsertWanted = _archiveError is null;
+        await InsertWantedAsync();
         StateHasChanged();
+    }
+
+    private async Task InsertWantedAsync()
+    {
+        if (!_canInsertWanted) return;
+        _canInsertWanted = false;
+        // The address can change again while an image is fetched.
+        while (WantedDisk != _wantedDone)
+        {
+            _wantedDone = WantedDisk;
+            if (!string.IsNullOrEmpty(_wantedDone)) await InsertWantedAsync(_wantedDone);
+        }
+
+        _canInsertWanted = true;
     }
 
     private async Task InsertWantedAsync(string key)

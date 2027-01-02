@@ -138,13 +138,13 @@ namespace ND100MicroCpu.Core.NDBus
             MICROPROGRAM_OUT_OF_RANGE = 0x15, // oct 25: the Z80 ran into FFH = RST 38H (ROM 0038H -> 1EAEH)
             TIMEOUT = 0x16,                   // oct 26: the NMI watchdog (ROM 0066H-0075H -> 1EB0H)
             TRACK_OUT_OF_RANGE = 0x18, // oct 30
+            BUS_ERROR_COMMAND_FETCH = 0x20,   // oct 40, ROM 1EBAH
+            BUS_ERROR_STATUS_TRANSFER = 0x21, // oct 41, ROM 0703H-070AH
+            BUS_ERROR_DATA_TRANSFER = 0x22,   // oct 42, ROM 1EBEH
             ILLEGAL_COMMAND = 0x23,    // oct 43: a function code the firmware does not know (ND-11.021.1 section 3.9)
             /*
             COMPARE ERROR(DURING COMPARE OF DATA) = oct 32
             INTERNAL DMA ERRORS = oct 33
-            ND-100 BUS ERROR COMMAND FETCH = oct 41
-            ND-100 BUS ERROR STATUS TRANSFER = oct 42
-            ND-IDO BUS ERROR DATA TRANSFER = oct 43
             ILLEGAL COMMAND = oct 43
             WORDCOUNT NOT ZERO = oct 44
             ILLEGAL COMPETION(CONT.TRANSF) = oct 45

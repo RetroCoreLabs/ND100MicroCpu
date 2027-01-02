@@ -359,7 +359,7 @@ namespace ND100MicroCpu.Core.NDBus
         {
             if (loadNumber != _loadNumber) return;
 
-            byte[]? block = ReadBlockFromStorage(_loadUnit, _loadPosition, BootBlockBytes);
+            byte[]? block = ReadStartProgram(_loadUnit, _loadPosition, BootBlockBytes);
             if (block == null || block.Length < BootBlockBytes)
             {
                 SendLoadError(ErrorCode.DRIVE_NOT_READY);
